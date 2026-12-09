@@ -485,6 +485,7 @@ canvas.scrub { position: absolute; inset: 0; width: 100%; height: 100%; }
 .sheet-total dd { font-family: var(--serif); font-size: 26px; font-weight: 700; line-height: 1; }
 .sheet-actions { margin-top: 22px; display: grid; gap: 8px; }
 .sheet-actions .pill { --fg: var(--red); --bg: var(--cream); }
+.sheet-note { margin-top: 6px; text-align: center; font-size: 13px; opacity: .75; overflow-wrap: anywhere; }
 .sheet-close {
   height: 44px; border: 0; background: transparent; cursor: pointer;
   font-size: 14px; font-weight: 600; color: var(--red);

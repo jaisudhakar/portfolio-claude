@@ -643,6 +643,7 @@
   // ============================================================== CONTACT
   $$('[data-contact="email"]').forEach((a) => { a.href = `mailto:${CONFIG.email}`; a.textContent = CONFIG.email; });
   $$('[data-contact="phone"]').forEach((a) => { a.href = `tel:${CONFIG.phone}`; a.textContent = CONFIG.phoneLabel; });
+  $$('[data-contact="order-email"]').forEach((el) => { el.textContent = CONFIG.orderEmail; });
   $$("[data-year]").forEach((el) => { el.textContent = new Date().getFullYear(); });
 
   // ============================================================== BOOT
