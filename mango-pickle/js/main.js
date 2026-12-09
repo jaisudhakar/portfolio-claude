@@ -1,0 +1,686 @@
+/* Mango Pickle — scroll story engine.
+ *
+ * Every scroll-driven visual is a pure function of scroll position: each frame
+ * we read where a pinned section sits, turn that into progress 0..1 and draw
+ * the matching frame. Scrolling back simply plays it in reverse.
+ *
+ * All footage comes from media/manifest.json (written by
+ * production/tools/build_media.py). A scene whose media is not ready shows a
+ * "Footage pending" plate instead, so layout can be reviewed before the
+ * Higgsfield renders exist.
+ */
+(() => {
+  "use strict";
+  window.__mpOK = true;
+
+  // ---------------------------------------------------------------- config
+  const CONFIG = {
+    manifest: "media/manifest.json",
+    // Placeholders: replace with the brand's real details.
+    email: "hello@example.com",
+    orderEmail: "orders@example.com",
+    phone: "+910000000000",
+    phoneLabel: "+91 00000 00000",
+    maxQty: 20,
+  };
+  const COLORS = { red: "#A8161A", cream: "#FFF3DF" };
+
+  // ---------------------------------------------------------------- utils
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const smooth = (t) => t * t * (3 - 2 * t);
+  const root = document.documentElement;
+  const reduced = root.classList.contains("rm");
+  const STACKED = matchMedia("(max-aspect-ratio: 1/1), (max-width: 640px)");
+  const dpr = () => Math.min(window.devicePixelRatio || 1, 2);
+  const rel = (el, base) => {
+    const a = el.getBoundingClientRect(), b = base.getBoundingClientRect();
+    return { left: a.left - b.left, top: a.top - b.top, width: a.width, height: a.height };
+  };
+
+  /* Place a frame so its product box fills a safe rectangle.
+   * frame: {w,h,bbox:[x0,y0,x1,y1] normalised}. Returns {s,x,y} in container px.
+   * Because every backdrop is graded to the page colour, any part of the frame
+   * that falls short of the container edge is invisible. */
+  function fitBox(f, safe, { fill = 0.92, anchorTop = false, maxScale = Infinity } = {}) {
+    const b = f.bbox || [0, 0, 1, 1];
+    const bw = (b[2] - b[0]) * f.w, bh = (b[3] - b[1]) * f.h;
+    const s = Math.min((safe.width * fill) / bw, (safe.height * (anchorTop ? 1 : fill)) / bh, maxScale);
+    const cx = ((b[0] + b[2]) / 2) * f.w, cy = ((b[1] + b[3]) / 2) * f.h;
+    const x = safe.left + safe.width / 2 - cx * s;
+    const y = anchorTop ? safe.top - b[1] * f.h * s : safe.top + safe.height / 2 - cy * s;
+    return { s, x, y };
+  }
+  function coverBox(f, W, H) {
+    const s = Math.max(W / f.w, H / f.h);
+    return { s, x: (W - f.w * s) / 2, y: (H - f.h * s) / 2 };
+  }
+  function applyTransform(el, f, t) {
+    el.style.width = f.w + "px";
+    el.style.height = f.h + "px";
+    el.style.transform = `translate3d(${t.x}px, ${t.y}px, 0) scale(${t.s})`;
+  }
+  function placePlate(plate, r, inset = 0) {
+    Object.assign(plate.style, {
+      left: r.left + inset + "px", top: r.top + inset + "px",
+      width: Math.max(0, r.width - inset * 2) + "px", height: Math.max(0, r.height - inset * 2) + "px",
+    });
+  }
+
+  // ---------------------------------------------------------------- scroll
+  let lenis = null;
+  if (!reduced && window.Lenis) {
+    lenis = new window.Lenis({ lerp: 0.1, smoothWheel: true, wheelMultiplier: 1, touchMultiplier: 1.2 });
+  }
+  const lock = () => { root.classList.add("is-locked"); lenis && lenis.stop(); };
+  const unlock = () => { root.classList.remove("is-locked"); lenis && lenis.start(); };
+  const scrollToY = (y) => {
+    if (lenis) lenis.scrollTo(y, { duration: 1.4 });
+    else window.scrollTo({ top: y, behavior: "auto" });
+  };
+
+  // ============================================================== NAV
+  const nav = $(".nav");
+  const themed = $$("[data-theme]").filter((el) => el !== nav);
+  let lastY = window.scrollY, navHidden = false;
+
+  function updateNav() {
+    const y = window.scrollY;
+    const probe = nav.offsetHeight / 2;
+    for (const s of themed) {
+      const r = s.getBoundingClientRect();
+      if (r.top <= probe && r.bottom > probe) {
+        if (nav.dataset.theme !== s.dataset.theme) nav.dataset.theme = s.dataset.theme;
+        break;
+      }
+    }
+    const dy = y - lastY;
+    if (reduced || root.classList.contains("is-locked") || y < nav.offsetHeight * 2) setNav(false);
+    else if (dy > 4) setNav(true);
+    else if (dy < -4) setNav(false);
+    lastY = y;
+  }
+  function setNav(hide) {
+    if (hide === navHidden) return;
+    navHidden = hide;
+    nav.classList.toggle("is-hidden", hide);
+  }
+  nav.addEventListener("focusin", () => setNav(false));
+
+  // ============================================================== INTRO
+  const intro = {
+    el: $(".intro"),
+    stage: $(".intro-stage"),
+    video: $(".intro-video"),
+    matte: $(".intro-matte"),
+    title: $(".intro-title"),
+    inner: $(".intro-title-inner"),
+    safeEl: $(".intro-safe"),
+    plate: $(".intro .pending"),
+    v: null,          // active variant from the manifest
+    tCover: null, tFit: null,
+    state: "idle",    // idle | playing | rising | done
+    raf: 0,
+    onDone: null,
+  };
+
+  function introVariant(scene) {
+    if (!scene || !scene.ready) return null;
+    const portrait = window.innerHeight > window.innerWidth * 1.05;
+    return (portrait && scene.variants.portrait) || scene.variants.landscape || scene.variants.portrait || null;
+  }
+
+  function layoutIntro() {
+    const W = intro.el.clientWidth, H = intro.el.clientHeight;
+    const safe = rel(intro.safeEl, intro.el);
+    const v = intro.v;
+    const navBottom = nav.offsetHeight + 8;
+
+    // Measure the title at 100px, then scale to the width we want.
+    intro.title.style.fontSize = "100px";
+    const natW = intro.inner.offsetWidth || 600;
+
+    if (!v) {
+      // No footage yet: centre the title in the safe area.
+      const fs = Math.min(100 * (W * 0.9) / natW, safe.height * 0.42);
+      intro.title.style.fontSize = fs + "px";
+      const boxH = intro.title.offsetHeight;
+      intro.title.style.top = safe.top + safe.height / 2 - boxH / 2 + "px";
+      intro.title.style.clipPath = "none";
+      intro.inner.style.setProperty("--rise", "0px");
+      placePlate(intro.plate, safe, Math.min(safe.width, safe.height) * 0.08);
+      return;
+    }
+
+    intro.tCover = coverBox(v, W, H);
+    intro.tFit = fitBox(v, safe, { fill: 0.94, maxScale: intro.tCover.s * 1.35 });
+    const { s, x, y } = intro.tFit;
+    const crateL = x + v.bbox[0] * v.w * s, crateR = x + v.bbox[2] * v.w * s;
+    const crateB = y + v.bbox[3] * v.h * s;
+    const fruitY = y + v.fruitTop * v.h * s;
+    const rimY = y + (v.rimY ?? v.fruitTop) * v.h * s;
+
+    // Title width tracks the crate; never wider than the screen.
+    let fs = (100 * Math.min(W * 0.94, (crateR - crateL) * 1.04)) / natW;
+    intro.title.style.fontSize = fs + "px";
+    let boxH = intro.title.offsetHeight;
+    // Upper half must clear the nav bar.
+    if (fruitY - boxH / 2 < navBottom) {
+      fs *= Math.max(0.3, (fruitY - navBottom) / (boxH / 2));
+      intro.title.style.fontSize = fs + "px";
+      boxH = intro.title.offsetHeight;
+    }
+    const top = fruitY - boxH / 2;
+    intro.title.style.top = top + "px";
+
+    // Hide the title wherever it would show below the crate: inside the crate's
+    // width the matte (cut from the last frame) does the hiding down to the crate
+    // floor; outside it the title is cut at the crate rim.
+    const Ly = rimY - top, By = crateB - top;
+    intro.title.style.clipPath =
+      `polygon(-10% -80%, 110% -80%, 110% ${Ly}px, ${crateR}px ${Ly}px, ${crateR}px ${By}px, ${crateL}px ${By}px, ${crateL}px ${Ly}px, -10% ${Ly}px)`;
+    if (intro.state !== "done") intro.inner.style.setProperty("--rise", boxH * 0.74 + "px");
+
+    applyTransform(intro.matte, v, intro.tFit);
+    drawIntroFrame();
+  }
+
+  // Interpolate from full-screen cover (opening close-up) to the safe fit.
+  function introTransform() {
+    const v = intro.v, a = intro.tCover, b = intro.tFit;
+    if (!v || !a || !b) return null;
+    let k = 1;
+    if (intro.state === "playing" && intro.video.duration) {
+      const t = intro.video.currentTime / intro.video.duration;
+      k = smooth(clamp((t - v.coverUntil) / (v.blend || 0.12)));
+    }
+    const s = Math.exp(lerp(Math.log(a.s), Math.log(b.s), k));
+    const cx = ((v.bbox[0] + v.bbox[2]) / 2) * v.w, cy = ((v.bbox[1] + v.bbox[3]) / 2) * v.h;
+    const px = lerp(a.x + cx * a.s, b.x + cx * b.s, k), py = lerp(a.y + cy * a.s, b.y + cy * b.s, k);
+    return { t: { s, x: px - cx * s, y: py - cy * s }, k };
+  }
+  function drawIntroFrame() {
+    const r = introTransform();
+    if (!r) return;
+    applyTransform(intro.video, intro.v, r.t);
+    intro.video.classList.toggle("feather", r.k > 0.02);
+  }
+  function introLoop() {
+    drawIntroFrame();
+    if (intro.state === "playing") intro.raf = requestAnimationFrame(introLoop);
+  }
+
+  function initIntro(scene, onDone) {
+    intro.onDone = onDone;
+    intro.v = introVariant(scene);
+    const v = intro.v;
+
+    if (!v) {
+      intro.plate.hidden = false;
+      layoutIntro();
+      finishIntro(true);
+      return;
+    }
+    intro.matte.src = v.matte;
+    intro.video.poster = v.poster;
+    const webm = v.webm && intro.video.canPlayType('video/webm; codecs="vp9"');
+    intro.video.src = webm ? v.webm : v.mp4;
+
+    if (reduced) {
+      intro.state = "done";
+      intro.video.preload = "none";
+      layoutIntro();
+      intro.matte.classList.add("on");
+      finishIntro(true);
+      return;
+    }
+
+    if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+    window.scrollTo(0, 0);
+    lock();
+    intro.el.classList.add("is-playing");
+    intro.state = "playing";
+    layoutIntro();
+
+    let started = false;
+    const fail = setTimeout(() => { if (!started) endReel(); }, 4500);
+    intro.video.addEventListener("playing", () => {
+      started = true;
+      clearTimeout(fail);
+      // Hard stop in case "ended" never fires.
+      setTimeout(endReel, ((intro.video.duration || 10) + 2.5) * 1000);
+    }, { once: true });
+    intro.video.addEventListener("ended", endReel, { once: true });
+    intro.video.addEventListener("error", endReel, { once: true });
+    const p = intro.video.play();
+    if (p && p.catch) p.catch(endReel);
+    introLoop();
+  }
+
+  // Footage has settled: lift the title from behind the crate.
+  function endReel() {
+    if (intro.state !== "playing") return;
+    intro.state = "rising";
+    cancelAnimationFrame(intro.raf);
+    drawIntroFrame();
+    intro.matte.classList.add("on");
+    void intro.inner.offsetWidth;
+    intro.el.classList.add("is-rising");
+    let done = false;
+    const finish = () => { if (!done) { done = true; finishIntro(false); } };
+    intro.inner.addEventListener("transitionend", finish, { once: true });
+    setTimeout(finish, 1600);
+  }
+
+  function finishIntro(instant) {
+    if (intro.state === "done" && !instant && intro.el.classList.contains("is-done")) return;
+    intro.state = "done";
+    if (instant) {
+      intro.inner.style.transition = "none";
+      intro.el.classList.add("is-rising");
+      void intro.inner.offsetWidth;
+      intro.inner.style.transition = "";
+    }
+    intro.el.classList.remove("is-playing");
+    intro.el.classList.add("is-done");
+    unlock();
+    const cb = intro.onDone;
+    intro.onDone = null;
+    cb && cb();
+  }
+
+  // User asked to go somewhere mid-reel: jump straight to the end state.
+  function skipIntro() {
+    if (intro.state !== "playing" && intro.state !== "rising") return;
+    try { if (intro.video.duration) intro.video.currentTime = intro.video.duration; } catch (e) { /* not seekable yet */ }
+    intro.video.pause();
+    intro.state = "rising";
+    cancelAnimationFrame(intro.raf);
+    drawIntroFrame();
+    intro.matte.classList.add("on");
+    finishIntro(true);
+  }
+
+  // ============================================================== FRAME SEQUENCES
+  class Sequence {
+    constructor(canvas, { bg, safe, fill = 0.92, plate }) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext("2d");
+      this.bg = bg;
+      this.getSafe = safe;
+      this.fill = fill;
+      this.plate = plate;
+      this.scene = null;
+      this.frames = [];
+      this.drawn = -1;
+      this.p = 0;
+      this.t = null;
+      this.dirty = true;
+    }
+    setScene(scene) {
+      this.scene = scene && scene.ready ? scene : null;
+      if (this.plate) this.plate.hidden = !!this.scene;
+    }
+    resize() {
+      const c = this.canvas, d = dpr();
+      const w = c.clientWidth, h = c.clientHeight;
+      if (!w || !h) return;
+      c.width = Math.round(w * d);
+      c.height = Math.round(h * d);
+      this.ctx.setTransform(d, 0, 0, d, 0, 0);
+      const safe = this.getSafe();
+      if (this.scene) this.t = fitBox(this.scene, safe, { fill: this.fill });
+      else if (this.plate) placePlate(this.plate, safe, Math.min(safe.width, safe.height) * 0.06);
+      this.dirty = true;
+      this.render();
+    }
+    // Pick the smallest rendition that is still sharp at the drawn size.
+    pickSize() {
+      const sizes = (this.scene.sizes || [this.scene.w]).slice().sort((a, b) => a - b);
+      const need = (this.t ? this.t.s : 1) * this.scene.w * dpr();
+      return sizes.find((s) => s >= need * 0.9) || sizes[sizes.length - 1];
+    }
+    url(i, size) {
+      const n = String(i + 1).padStart(4, "0");
+      return this.scene.path.replace("{size}", size).replace("{n}", n);
+    }
+    load() {
+      if (!this.scene || this.loading) return;
+      this.loading = true;
+      const N = this.scene.count, size = this.pickSize();
+      this.frames = new Array(N).fill(null);
+      // Coarse-to-fine order: scrubbing works early, detail fills in.
+      const order = [], seen = new Set();
+      const push = (i) => { if (i >= 0 && i < N && !seen.has(i)) { seen.add(i); order.push(i); } };
+      push(Math.round(this.p * (N - 1)));
+      push(0); push(N - 1);
+      for (const step of [32, 16, 8, 4, 2, 1]) for (let i = 0; i < N; i += step) push(i);
+      let next = 0, active = 0;
+      const pump = () => {
+        while (active < 6 && next < order.length) {
+          const i = order[next++];
+          const img = new Image();
+          img.decoding = "async";
+          active++;
+          img.onload = () => {
+            active--;
+            this.frames[i] = img;
+            if (Math.abs(i - this.target()) < Math.abs(this.drawn - this.target()) || this.drawn < 0) this.dirty = true;
+            pump();
+          };
+          img.onerror = () => { active--; pump(); };
+          img.src = this.url(i, size);
+        }
+      };
+      pump();
+    }
+    target() { return this.scene ? Math.round(this.p * (this.scene.count - 1)) : 0; }
+    nearest(i) {
+      const f = this.frames, N = f.length;
+      if (f[i]) return i;
+      for (let d = 1; d < N; d++) {
+        if (i - d >= 0 && f[i - d]) return i - d;
+        if (i + d < N && f[i + d]) return i + d;
+      }
+      return -1;
+    }
+    setProgress(p) {
+      if (p === this.p && !this.dirty) return;
+      this.p = p;
+      this.render();
+    }
+    render() {
+      if (!this.scene || !this.t) return;
+      const i = this.nearest(this.target());
+      if (i < 0 || (i === this.drawn && !this.dirty)) return;
+      this.drawn = i;
+      this.dirty = false;
+      const ctx = this.ctx, W = this.canvas.clientWidth, H = this.canvas.clientHeight;
+      const { s, x, y } = this.t, w = this.scene.w * s, h = this.scene.h * s;
+      ctx.fillStyle = this.bg;
+      ctx.fillRect(0, 0, W, H);
+      ctx.drawImage(this.frames[i], x, y, w, h);
+      // Feather the frame edges into the page colour.
+      const f = Math.min(w, h) * 0.06;
+      const band = (x0, y0, x1, y1, rx, ry, rw, rh) => {
+        const g = ctx.createLinearGradient(x0, y0, x1, y1);
+        g.addColorStop(0, this.bg);
+        g.addColorStop(1, this.bg + "00");
+        ctx.fillStyle = g;
+        ctx.fillRect(rx, ry, rw, rh);
+      };
+      band(x, 0, x + f, 0, x - 1, y - 1, f + 1, h + 2);
+      band(x + w, 0, x + w - f, 0, x + w - f, y - 1, f + 1, h + 2);
+      band(0, y, 0, y + f, x - 1, y - 1, w + 2, f + 1);
+      band(0, y + h, 0, y + h - f, x - 1, y + h - f, w + 2, f + 1);
+    }
+  }
+
+  // ============================================================== PROCESS
+  const process = {
+    el: $(".process"),
+    stage: $(".process .pin-stage"),
+    copy: $(".process-copy"),
+    safeEl: $('[data-safe="process"]'),
+    steps: $$(".process .step"),
+    line: $(".steps-line"),
+    marks: [0, 0.36, 0.68],
+    active: -1,
+    seq: null,
+  };
+  process.seq = new Sequence($('canvas[data-scene="process"]'), {
+    bg: COLORS.red,
+    plate: $(".process .pin-stage > .pending"),
+    safe: () => rel(process.safeEl, process.stage),
+  });
+
+  function layoutStepsLine() {
+    const icons = process.steps.map((s) => $(".step-icon", s));
+    const a = rel(icons[0], process.copy), b = rel(icons[icons.length - 1], process.copy);
+    const horiz = STACKED.matches;
+    const L = process.line.style;
+    process.line.classList.toggle("is-h", horiz);
+    if (horiz) {
+      L.left = a.left + a.width / 2 + "px";
+      L.top = a.top + a.height / 2 - 1 + "px";
+      L.width = b.left + b.width / 2 - (a.left + a.width / 2) + "px";
+      L.height = "2px";
+    } else {
+      L.left = a.left + a.width / 2 - 1 + "px";
+      L.top = a.top + a.height / 2 + "px";
+      L.height = b.top + b.height / 2 - (a.top + a.height / 2) + "px";
+      L.width = "2px";
+    }
+  }
+
+  function updateProcess(p) {
+    const m = process.marks;
+    let active = 0;
+    for (let i = 0; i < m.length; i++) if (p >= m[i]) active = i;
+    // Line reaches icon i exactly when step i starts.
+    const n = m.length - 1;
+    let fill = 1;
+    for (let i = 0; i < n; i++) {
+      if (p < m[i + 1]) { fill = (i + clamp((p - m[i]) / (m[i + 1] - m[i]))) / n; break; }
+    }
+    process.line.style.setProperty("--p", fill.toFixed(4));
+    if (active !== process.active) {
+      process.active = active;
+      process.steps.forEach((s, i) => {
+        s.classList.toggle("is-on", i <= active);
+        s.classList.toggle("is-now", i === active);
+        if (i === active) s.setAttribute("aria-current", "step");
+        else s.removeAttribute("aria-current");
+      });
+    }
+    process.seq.setProgress(p);
+  }
+
+  // ============================================================== SHOP
+  const shop = {
+    el: $(".shop"),
+    stage: $(".shop .pin-stage"),
+    jarBox: $(".jar"),
+    jarSafe: $(".jar-safe"),
+    hang: $(".hang"),
+    video: $(".hang-video"),
+    hangPlate: $(".hang .pending"),
+    mango: null,
+    seq: null,
+    inView: false,
+  };
+  shop.seq = new Sequence($('canvas[data-scene="jar"]'), {
+    bg: COLORS.red,
+    fill: 0.9,
+    plate: $(".jar .pending"),
+    safe: () => rel(shop.jarSafe, shop.jarBox),
+  });
+
+  function layoutMango() {
+    const box = { left: 0, top: 0, width: shop.hang.clientWidth, height: shop.hang.clientHeight * 0.94 };
+    if (!shop.mango) {
+      placePlate(shop.hangPlate, { left: 0, top: shop.jarSafe.offsetTop, width: box.width, height: box.height * 0.6 }, 6);
+      return;
+    }
+    const t = fitBox(shop.mango, box, { fill: 0.92, anchorTop: true });
+    applyTransform(shop.video, shop.mango, t);
+  }
+
+  function initMango(scene) {
+    shop.mango = scene && scene.ready ? scene : null;
+    shop.hangPlate.hidden = !!shop.mango;
+    if (!shop.mango) return;
+    shop.video.classList.add("feather-top-open");
+    shop.video.poster = scene.poster;
+    layoutMango();
+  }
+  function loadMango() {
+    if (!shop.mango || shop.video.src) return;
+    const webm = shop.mango.webm && shop.video.canPlayType('video/webm; codecs="vp9"');
+    shop.video.src = webm ? shop.mango.webm : shop.mango.mp4;
+    shop.video.preload = reduced ? "none" : "auto";
+    if (shop.inView && !reduced) shop.video.play().catch(() => {});
+  }
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver(([e]) => {
+      shop.inView = e.isIntersecting;
+      if (!shop.video.src || reduced) return;
+      if (e.isIntersecting) shop.video.play().catch(() => {});
+      else shop.video.pause();
+    }, { rootMargin: "100px" }).observe(shop.el);
+  }
+
+  // ============================================================== PIN PROGRESS
+  function pinProgress(section) {
+    const r = section.getBoundingClientRect();
+    const dist = r.height - window.innerHeight;
+    return dist > 0 ? clamp(-r.top / dist) : 0;
+  }
+  // Scroll position that shows a pinned scene completed.
+  function pinEndY(section) {
+    const top = section.getBoundingClientRect().top + window.scrollY;
+    return top + Math.max(0, section.offsetHeight - window.innerHeight);
+  }
+
+  function frame() {
+    updateNav();
+    if (reduced) return;
+    updateProcess(pinProgress(process.el));
+    shop.seq.setProgress(clamp(pinProgress(shop.el) / 0.9));
+  }
+
+  function raf(time) {
+    lenis && lenis.raf(time);
+    frame();
+    requestAnimationFrame(raf);
+  }
+
+  function layoutAll() {
+    layoutIntro();
+    layoutStepsLine();
+    process.seq.resize();
+    shop.seq.resize();
+    layoutMango();
+    if (reduced) {
+      updateProcess(1);
+      shop.seq.setProgress(1);
+    }
+    frame();
+  }
+  let resizeRaf = 0;
+  window.addEventListener("resize", () => {
+    cancelAnimationFrame(resizeRaf);
+    resizeRaf = requestAnimationFrame(layoutAll);
+  });
+  window.addEventListener("orientationchange", () => setTimeout(layoutAll, 250));
+
+  // ============================================================== LINKS
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest('a[href^="#"]');
+    if (!a) return;
+    const id = a.getAttribute("href").slice(1);
+    if (!id) return;
+    e.preventDefault();
+    skipIntro();
+    let y = 0;
+    if (id === "shop") y = pinEndY(shop.el);
+    else if (id !== "top") {
+      const el = document.getElementById(id);
+      if (!el) return;
+      y = el.getBoundingClientRect().top + window.scrollY;
+    }
+    scrollToY(y);
+    if (id === "shop" && a.dataset.goto === "order") {
+      setTimeout(() => { const c = $(".size input:checked"); c && c.focus({ preventScroll: true }); }, 1500);
+    }
+  });
+
+  // ============================================================== ORDER
+  const form = $("#order");
+  const qtyOut = $(".qty-n");
+  const sheet = $("#sheet");
+  let qty = 1;
+  const inr = (n) => "₹" + n.toLocaleString("en-IN");
+  const pad = (n) => String(n).padStart(2, "0");
+
+  function syncSizes() {
+    $$(".size").forEach((l) => l.classList.toggle("is-checked", $("input", l).checked));
+  }
+  form.addEventListener("change", syncSizes);
+  syncSizes();
+
+  function setQty(n) {
+    qty = clamp(n, 1, CONFIG.maxQty);
+    qtyOut.textContent = pad(qty);
+    $('[data-qty="-1"]').disabled = qty <= 1;
+    $('[data-qty="1"]').disabled = qty >= CONFIG.maxQty;
+  }
+  $$(".qty-btn").forEach((b) => b.addEventListener("click", () => setQty(qty + Number(b.dataset.qty))));
+  setQty(1);
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const sel = $(".size input:checked");
+    const grams = sel.value, price = Number(sel.dataset.price), total = price * qty;
+    $('[data-out="size"]', sheet).textContent = `${grams} g`;
+    $('[data-out="qty"]', sheet).textContent = pad(qty);
+    $('[data-out="total"]', sheet).textContent = inr(total);
+    const body = `Hello! I'd like to order:\n\nRaw Mango Pickle, ${grams} g × ${qty}\nTotal: ${inr(total)}\n\nName:\nDelivery address:\nPhone:`;
+    $('[data-out="confirm"]', sheet).href =
+      `mailto:${CONFIG.orderEmail}?subject=${encodeURIComponent(`Order: Raw Mango Pickle ${grams} g × ${qty}`)}&body=${encodeURIComponent(body)}`;
+    if (typeof sheet.showModal === "function") {
+      lenis && lenis.stop();
+      sheet.showModal();
+    } else {
+      window.location.href = $('[data-out="confirm"]', sheet).href;
+    }
+  });
+  sheet.addEventListener("close", () => { if (!root.classList.contains("is-locked")) lenis && lenis.start(); });
+  sheet.addEventListener("click", (e) => { if (e.target === sheet) sheet.close(); });
+
+  // ============================================================== CONTACT
+  $$('[data-contact="email"]').forEach((a) => { a.href = `mailto:${CONFIG.email}`; a.textContent = CONFIG.email; });
+  $$('[data-contact="phone"]').forEach((a) => { a.href = `tel:${CONFIG.phone}`; a.textContent = CONFIG.phoneLabel; });
+  $$("[data-year]").forEach((el) => { el.textContent = new Date().getFullYear(); });
+
+  // ============================================================== BOOT
+  function loadLater(manifest) {
+    // Later scenes load only once the intro has finished.
+    process.seq.load();
+    shop.seq.load();
+    loadMango();
+  }
+
+  async function boot() {
+    let manifest = { scenes: {} };
+    try {
+      const res = await fetch(CONFIG.manifest, { cache: "no-cache" });
+      if (res.ok) manifest = await res.json();
+    } catch (e) { /* offline or file:// — every scene shows its placeholder */ }
+    const S = manifest.scenes || {};
+
+    if (S.process && Array.isArray(S.process.steps)) process.marks = S.process.steps;
+    process.seq.setScene(S.process);
+    shop.seq.setScene(S.jar);
+    initMango(S.mango);
+
+    if (document.fonts && document.fonts.ready) {
+      try { await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))]); } catch (e) { /* ignore */ }
+    }
+
+    layoutAll();
+    initIntro(S.intro, () => loadLater(manifest));
+    if (!reduced) requestAnimationFrame(raf);
+    else {
+      window.addEventListener("scroll", updateNav, { passive: true });
+      // Finished states, drawn once frames arrive.
+      const settle = () => { process.seq.dirty = true; updateProcess(1); shop.seq.dirty = true; shop.seq.setProgress(1); };
+      let n = 0;
+      const tick = setInterval(() => { settle(); if (++n > 40) clearInterval(tick); }, 250);
+    }
+  }
+
+  boot();
+})();
