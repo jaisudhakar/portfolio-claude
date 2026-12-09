@@ -249,13 +249,14 @@
           ],
           [
             "B1",
-            0.45
+            0.35
           ],
           [
             "B3",
             0
           ]
-        ]
+        ],
+        "flatten": true
       },
       "jar": {
         "type": "frames",
@@ -269,7 +270,8 @@
           720,
           1080,
           1600
-        ]
+        ],
+        "flatten": true
       },
       "mango": {
         "type": "loop",

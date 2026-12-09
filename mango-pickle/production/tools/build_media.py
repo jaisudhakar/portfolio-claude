@@ -217,6 +217,112 @@ def pad_box(b, p=0.015):
             round(min(1, b[2] + p), 4), round(min(1, b[3] + p), 4)]
 
 
+# ------------------------------------------------------------------ backdrop plate
+# Studio sweeps (a darker wall curving into a brighter floor) are too uneven for
+# the quadratic field above. With the camera locked off, the backdrop can be
+# measured per pixel across the whole clip instead, then divided out.
+def _gauss1d(sigma: float) -> np.ndarray:
+    r = max(1, int(sigma * 3))
+    x = np.arange(-r, r + 1, dtype=np.float32)
+    k = np.exp(-x * x / (2 * sigma * sigma))
+    return k / k.sum()
+
+
+def _blur(a: np.ndarray, sigma: float) -> np.ndarray:
+    """Separable Gaussian blur over the first two axes (edge-padded)."""
+    k = _gauss1d(sigma)
+    r = len(k) // 2
+    for ax in (0, 1):
+        pad = [(0, 0)] * a.ndim
+        pad[ax] = (r, r)
+        b = np.pad(a, pad, mode="edge")
+        out = np.zeros_like(a)
+        for i, kv in enumerate(k):
+            sl = [slice(None)] * a.ndim
+            sl[ax] = slice(i, i + a.shape[ax])
+            out += kv * b[tuple(sl)]
+        a = out
+    return a
+
+
+def backdrop_like(f: np.ndarray, ref: np.ndarray) -> np.ndarray:
+    """Soft 0..1 weight of pixels whose hue matches the backdrop colour ref, one
+    colour (3,) or a per-pixel field (h, w, 3). Brightness is ignored, so light
+    falloff and shadows count as backdrop."""
+    R = _as_field(ref)
+    L = luma(f) + 1.0
+    Lr = luma(R) + 1.0
+    d = np.linalg.norm(f / L[..., None] - R / Lr[..., None], axis=-1) * Lr
+    return smoothstep(40.0, 18.0, d) * smoothstep(0.2, 0.35, L / Lr)
+
+
+def backdrop_plate(src: Path, small_w: int = 192) -> tuple[np.ndarray, list[float]]:
+    """Per-pixel backdrop colour of a locked-off clip at low resolution, plus a
+    per-frame exposure factor. Pixels never seen as backdrop (under the product)
+    are filled smoothly from around them."""
+    info = probe(src)
+    w, h = info["w"], info["h"]
+    sh = max(2, round(h * small_w / w))
+    stack = [np.asarray(Image.fromarray(np.clip(f, 0, 255).astype(np.uint8)).resize((small_w, sh), Image.BILINEAR),
+                        np.float32) for f in read_frames(src, w, h)]
+    ref = modal_color(np.concatenate([border_pixels(sm) for sm in stack[::4]]))
+    masks = []
+    for sm in stack:
+        m = backdrop_like(sm, ref) > 0.85
+        # keep clear of the product edge so contact shadows are not measured as
+        # backdrop; isolated specks (salt, seeds) are left to the median
+        m &= _blur((~m).astype(np.float32), small_w / 120) < 0.12
+        masks.append(m)
+    st = np.stack(stack)
+    ms = np.stack(masks)
+    vals = np.where(ms[..., None], st, np.nan)
+    with np.errstate(all="ignore"):
+        plate = np.nanmedian(vals, axis=0)
+    seen = ~np.isnan(plate[..., 0])
+    plate = np.nan_to_num(plate)
+    # normalised convolution fills the unseen area, then a light overall smoothing
+    sig = small_w / 10
+    num = _blur(plate * seen[..., None], sig)
+    den = _blur(seen.astype(np.float32)[..., None], sig)
+    filled = num / np.maximum(den, 1e-4)
+    plate = np.where(seen[..., None], plate, filled)
+    plate = _blur(plate, small_w / 90)
+    # per-frame exposure relative to the plate (Kling clips drift slightly)
+    expo = []
+    Lp = luma(plate) + 1.0
+    for sm, m in zip(stack, masks):
+        expo.append(float(np.median((luma(sm) + 1.0)[m] / Lp[m])) if m.sum() > 200 else 1.0)
+    # smooth the exposure track so it cannot flicker
+    e = np.array(expo, np.float32)
+    k = _gauss1d(3.0); r = len(k) // 2
+    e = np.convolve(np.pad(e, r, mode="edge"), k, mode="valid")
+    print(f"    plate: {seen.mean():.0%} measured, exposure {e.min():.3f}-{e.max():.3f}")
+    return plate, e.tolist()
+
+
+def flatten_clip(src: Path, dst: Path, target_hex: str) -> None:
+    """Divide a clip by its backdrop plate so the backdrop is exactly the page
+    colour everywhere; the product keeps its colours (luminance gain only) and
+    shadows keep their depth."""
+    target = hex_rgb(target_hex)
+    plate, expo = backdrop_plate(src)
+    info = probe(src)
+    w, h = info["w"], info["h"]
+    field = np.stack([np.asarray(Image.fromarray(plate[..., c]).resize((w, h), Image.BILINEAR), np.float32)
+                      for c in range(3)], -1)
+    Lf = luma(field) + 1.0
+    gain_l = ((luma(target) + 1.0) / Lf)[..., None]
+    writer = VideoWriter(dst, w, h, info["fps"])
+    for i, f in enumerate(read_frames(src, w, h)):
+        e = expo[min(i, len(expo) - 1)]
+        wb = backdrop_like(f, field)[..., None]
+        # backdrop: page colour shaded by its brightness vs the plate (keeps shadows);
+        # product: its own colours, with the same local brightness correction
+        shade = np.clip((luma(f) + 1.0) / Lf / e, 0.25, 1.6)[..., None]
+        writer.write(wb * target[None, None, :] * shade + (1.0 - wb) * f * gain_l / e)
+    writer.close()
+
+
 # ------------------------------------------------------------------ joining
 def clip_path(cid: str) -> Path:
     for ext in (".mp4", ".mov", ".webm"):
@@ -226,10 +332,20 @@ def clip_path(cid: str) -> Path:
     raise FileNotFoundError(f"missing raw clip production/raw/{cid}.mp4")
 
 
-def join(clips: list[str], out: Path, fps: int, dissolve: float) -> tuple[dict, list[float]]:
+def join(clips: list[str], out: Path, fps: int, dissolve: float,
+         flatten: str | None = None) -> tuple[dict, list[float]]:
     """Normalise clips to one size/fps and chain them with crossfades.
+    With flatten (a page colour), each clip is first divided by its backdrop plate.
     Returns (probe of result, start time of each clip in the result)."""
     paths = [clip_path(c) for c in clips]
+    if flatten:
+        flat = []
+        for c, p in zip(clips, paths):
+            q = WORK / f"{c}-flat.mp4"
+            print(f"    flatten {c}")
+            flatten_clip(p, q, flatten)
+            flat.append(q)
+        paths = flat
     infos = [probe(p) for p in paths]
     W, H = infos[0]["w"] - infos[0]["w"] % 2, infos[0]["h"] - infos[0]["h"] % 2
     args, filt = [], []
@@ -376,7 +492,8 @@ def build_frames(name: str, cfg: dict, build: dict) -> dict:
     print(f"  {name}")
     joined = WORK / f"{name}-joined.mp4"
     graded = WORK / f"{name}-graded.mp4"
-    jinfo, starts = join(cfg["clips"], joined, build["fps"], build["dissolve"])
+    jinfo, starts = join(cfg["clips"], joined, build["fps"], build["dissolve"],
+                         cfg["bg"] if cfg.get("flatten") else None)
     # bbox_from > 0 sizes the product by its settled end state (e.g. the sealed
     # jar) so a pour entering from the top edge does not shrink it.
     ginfo, box, _, _ = grade_video(joined, graded, cfg["bg"], cfg.get("bbox_from", 0.0))
