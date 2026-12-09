@@ -1,2 +1,6 @@
 node_modules/
 .DS_Store
+mango-pickle/production/raw/
+mango-pickle/production/.work/
+mango-pickle/production/qc/
+__pycache__/

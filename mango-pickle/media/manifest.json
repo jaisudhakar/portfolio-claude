@@ -1,0 +1,9 @@
+{
+  "note": "Written by production/tools/build_media.py. Scenes with ready:false show a 'Footage pending' plate on the page.",
+  "scenes": {
+    "intro": { "ready": false },
+    "process": { "ready": false, "steps": [0, 0.36, 0.68] },
+    "mango": { "ready": false },
+    "jar": { "ready": false }
+  }
+}

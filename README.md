@@ -36,3 +36,8 @@ Netlify, Vercel, GitHub Pages). No build step is needed on the server.
 Build behaviours are set per element with `data-b` (`type`, `scan`, `stroke`,
 `count`, `line`, `fade`) and labelled with `data-label`. Visitors with
 "reduce motion" turned on see the finished page with no build animations.
+
+## Other projects in this repo
+
+- `mango-pickle/` — scroll-driven product story and order page for a raw mango
+  pickle brand (see `mango-pickle/README.md`; footage is made with Higgsfield).
