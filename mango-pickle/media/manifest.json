@@ -6,31 +6,52 @@
       "kind": "still",
       "variants": {
         "landscape": {
-          "w": 1024,
+          "w": 1536,
           "h": 1024,
           "poster": "media/still/intro.webp",
           "matte": "media/still/intro-matte.webp",
           "bbox": [
-            0.1865,
-            0.1279,
-            0.9229,
-            0.8438
+            0.1562,
+            0.1943,
+            0.8438,
+            0.792
           ],
-          "body": [
-            0.1865,
-            0.6885
-          ],
-          "fruitTop": 0.2153,
-          "fruitBottom": 0.8428
+          "rimY": 0.1953,
+          "fruitTop": 0.1953,
+          "focus": [
+            0.5,
+            0.6246
+          ]
         }
       }
     },
     "process": {
-      "ready": false,
+      "ready": true,
+      "kind": "stills",
+      "mode": "steps",
+      "w": 1024,
+      "h": 1024,
+      "bbox": [
+        0.2,
+        0.1,
+        0.8,
+        0.94
+      ],
       "steps": [
         0,
         0.36,
         0.68
+      ],
+      "layers": [
+        {
+          "src": "media/still/step-picked.webp"
+        },
+        {
+          "src": "media/still/step-cut.webp"
+        },
+        {
+          "src": "media/still/step-spiced.webp"
+        }
       ]
     },
     "mango": {
@@ -51,7 +72,32 @@
       ]
     },
     "jar": {
-      "ready": false
+      "ready": true,
+      "kind": "stills",
+      "mode": "fill",
+      "w": 1024,
+      "h": 1536,
+      "bbox": [
+        0.1973,
+        0.138,
+        0.8027,
+        0.888
+      ],
+      "fillFrom": 0.868,
+      "fillTo": 0.2272,
+      "feather": 0.05,
+      "lidDrop": 0.09,
+      "layers": [
+        {
+          "src": "media/still/jar-empty.webp"
+        },
+        {
+          "src": "media/still/jar-full.webp"
+        },
+        {
+          "src": "media/still/jar-lid.webp"
+        }
+      ]
     }
   }
 }
