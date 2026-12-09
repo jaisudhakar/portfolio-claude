@@ -24,6 +24,19 @@ cd mango-pickle && python3 -m http.server 8765
 Until the footage exists, every scene shows a dashed **Footage pending** plate
 where the product will sit, so layout and copy can be reviewed now.
 
+**Real photo stand-ins.** A real photo of a raw mango
+(`production/photos/mango.webp`) already fills two scenes:
+
+- the intro, where "Mango *Pickle*" rises from behind the fruit; and
+- the hanging mango in the product scene, which hangs from its stem tip and
+  sways gently.
+
+Rebuild them with `python3 production/tools/photo_stills.py`. It grades the
+backdrop to the page cream, cuts the mango out (dropping the shadow under it),
+and turns the cut-out so it hangs straight from its stem. It then writes
+`media/still/` and marks those scenes `"kind": "still"` in the manifest.
+Building a scene's footage with `build_media.py` replaces its still.
+
 ## How the page works
 
 - **Intro (cream).** It plays once on load and scroll stays locked until it ends.

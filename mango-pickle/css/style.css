@@ -217,7 +217,8 @@ canvas.scrub { position: absolute; inset: 0; width: 100%; height: 100%; }
   color: var(--red);
 }
 .intro-stage { position: absolute; inset: 0; }
-.intro-video { z-index: 1; }
+.intro-video, .intro-still { z-index: 1; }
+.intro-still[hidden], .intro-video[hidden] { display: none; }
 .intro-matte { z-index: 3; opacity: 0; }
 .intro-matte.on { opacity: 1; }
 
@@ -353,11 +354,23 @@ canvas.scrub { position: absolute; inset: 0; width: 100%; height: 100%; }
 .shop-media {
   position: absolute; inset: 0;
   display: grid;
-  grid-template-columns: minmax(0, .42fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, .56fr) minmax(0, 1fr);
   gap: clamp(8px, 2vw, 32px);
   padding: 0 0 0 var(--gut);
 }
 .hang { position: relative; min-height: 0; overflow: hidden; }
+/* Photo of a real mango, hung from its stem tip; sways gently about that point. */
+.hang-swing {
+  position: absolute; width: 0; height: 0;
+  transform-origin: 0 0;
+  animation: sway 6.5s ease-in-out infinite alternate;
+}
+.hang-swing[hidden] { display: none; }
+.hang-img { position: absolute; max-width: none; }
+@keyframes sway {
+  from { transform: rotate(-1.4deg); }
+  to   { transform: rotate(1.4deg); }
+}
 .jar { position: relative; min-height: 0; }
 /* The jar canvas runs to the top of the screen so the pour enters from above;
    the jar itself is fitted inside this box. */
@@ -513,7 +526,7 @@ canvas.scrub { position: absolute; inset: 0; width: 100%; height: 100%; }
 
   .shop { display: block; height: auto; }
   .shop .pin-stage { height: calc(var(--vh) * 56); min-height: 300px; z-index: 2; }
-  .shop-media { grid-template-columns: minmax(0, .4fr) minmax(0, 1fr); padding: 0 var(--gut); gap: 4vw; }
+  .shop-media { grid-template-columns: minmax(0, .5fr) minmax(0, 1fr); padding: 0 var(--gut); gap: 4vw; }
   .jar-safe { top: calc(var(--nav-h) + 2vh); bottom: 2vh; }
   .shop-spacer { display: block; height: calc(var(--vh) * 60); }
   .order {
@@ -571,6 +584,7 @@ canvas.scrub { position: absolute; inset: 0; width: 100%; height: 100%; }
 .rm .step { opacity: 1; }
 .rm .steps-line i { transform: none; }
 .rm .shop-spacer { display: none; }
+.rm .hang-swing { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .sheet[open] { animation: none; }
   html { scroll-behavior: auto; }
