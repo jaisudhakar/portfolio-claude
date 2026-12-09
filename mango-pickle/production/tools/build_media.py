@@ -249,11 +249,21 @@ def backdrop_like(f: np.ndarray, ref: np.ndarray) -> np.ndarray:
     """Soft 0..1 weight of pixels whose hue matches the backdrop colour ref, one
     colour (3,) or a per-pixel field (h, w, 3). Brightness is ignored, so light
     falloff and shadows count as backdrop."""
-    R = _as_field(ref)
-    L = luma(f) + 1.0
-    Lr = luma(R) + 1.0
-    d = np.linalg.norm(f / L[..., None] - R / Lr[..., None], axis=-1) * Lr
-    return smoothstep(40.0, 18.0, d) * smoothstep(0.2, 0.35, L / Lr)
+    h, sat, val = _hsv(f)
+    rh, rs, rv = _hsv(np.broadcast_to(_as_field(ref), f.shape[:-1] + (3,)) if np.ndim(ref) > 1 else
+                      np.asarray(ref, np.float32)[None, :])
+    dh = np.abs((h - rh + 0.5) % 1.0 - 0.5) * 360.0          # hue distance in degrees
+    return (smoothstep(16.0, 8.0, dh) * smoothstep(0.45 * rs, 0.7 * rs, sat)
+            * smoothstep(0.12, 0.25, val / np.maximum(rv, 1e-3)))
+
+
+def _hsv(a: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    a = np.asarray(a, np.float32)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    mx, mn = a.max(-1), a.min(-1)
+    d = mx - mn + 1e-6
+    h = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) / 6.0
+    return h % 1.0, d / (mx + 1e-6), mx / 255.0
 
 
 def backdrop_plate(src: Path, small_w: int = 192) -> tuple[np.ndarray, list[float]]:
@@ -281,11 +291,15 @@ def backdrop_plate(src: Path, small_w: int = 192) -> tuple[np.ndarray, list[floa
     seen = ~np.isnan(plate[..., 0])
     plate = np.nan_to_num(plate)
     # normalised convolution fills the unseen area, then a light overall smoothing
-    sig = small_w / 10
-    num = _blur(plate * seen[..., None], sig)
-    den = _blur(seen.astype(np.float32)[..., None], sig)
-    filled = num / np.maximum(den, 1e-4)
-    plate = np.where(seen[..., None], plate, filled)
+    known = seen.copy()
+    sig = small_w / 16
+    while not known.all():
+        num = _blur(plate * known[..., None], sig)
+        den = _blur(known.astype(np.float32)[..., None], sig)
+        ok = (den[..., 0] > 0.02) & ~known
+        plate[ok] = (num / np.maximum(den, 1e-6))[ok]
+        known |= ok
+        sig *= 1.6
     plate = _blur(plate, small_w / 90)
     # per-frame exposure relative to the plate (Kling clips drift slightly)
     expo = []
