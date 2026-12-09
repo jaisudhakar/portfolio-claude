@@ -114,6 +114,8 @@
     el: $(".intro"),
     stage: $(".intro-stage"),
     video: $(".intro-video"),
+    still: $(".intro-still"),
+    media: null,      // the element showing the footage: video, or photo still
     matte: $(".intro-matte"),
     title: $(".intro-title"),
     inner: $(".intro-title-inner"),
@@ -154,16 +156,23 @@
       return;
     }
 
+    const still = intro.kind === "still";
     intro.tCover = coverBox(v, W, H);
-    intro.tFit = fitBox(v, safe, { fill: 0.94, maxScale: intro.tCover.s * 1.35 });
+    // A single fruit sits a little smaller, leaving the title room to read.
+    intro.tFit = fitBox(v, safe, { fill: still ? 0.8 : 0.94, maxScale: intro.tCover.s * 1.35 });
     const { s, x, y } = intro.tFit;
     const crateL = x + v.bbox[0] * v.w * s, crateR = x + v.bbox[2] * v.w * s;
     const crateB = y + v.bbox[3] * v.h * s;
     const fruitY = y + v.fruitTop * v.h * s;
     const rimY = y + (v.rimY ?? v.fruitTop) * v.h * s;
+    // A single fruit: the title can hide behind the fruit body only.
+    const bodyL = still && v.body ? x + v.body[0] * v.w * s : crateL;
+    const bodyR = still && v.body ? x + v.body[1] * v.w * s : crateR;
+    const bodyB = still && v.fruitBottom ? y + v.fruitBottom * v.h * s : crateB;
 
-    // Title width tracks the crate; never wider than the screen.
-    let fs = (100 * Math.min(W * 0.94, (crateR - crateL) * 1.04)) / natW;
+    // Title width tracks the crate; never wider than the screen. Behind a
+    // single fruit it runs wider, so most letters clear the fruit.
+    let fs = (100 * Math.min(W * (still ? 0.92 : 0.94), (crateR - crateL) * (still ? 1.75 : 1.04))) / natW;
     intro.title.style.fontSize = fs + "px";
     let boxH = intro.title.offsetHeight;
     // Upper half must clear the nav bar.
@@ -177,10 +186,12 @@
 
     // Hide the title wherever it would show below the crate: inside the crate's
     // width the matte (cut from the last frame) does the hiding down to the crate
-    // floor; outside it the title is cut at the crate rim.
-    const Ly = rimY - top, By = crateB - top;
+    // floor; outside it the title is cut at the crate rim. With a single fruit
+    // the title is cut at its own resting baseline, so it rises out of nowhere
+    // but the fruit.
+    const Ly = still ? boxH * 1.2 : rimY - top, By = bodyB - top;   // 1.2: room for the g's tail
     intro.title.style.clipPath =
-      `polygon(-10% -80%, 110% -80%, 110% ${Ly}px, ${crateR}px ${Ly}px, ${crateR}px ${By}px, ${crateL}px ${By}px, ${crateL}px ${Ly}px, -10% ${Ly}px)`;
+      `polygon(-10% -80%, 110% -80%, 110% ${Ly}px, ${bodyR}px ${Ly}px, ${bodyR}px ${By}px, ${bodyL}px ${By}px, ${bodyL}px ${Ly}px, -10% ${Ly}px)`;
     if (intro.state !== "done") intro.inner.style.setProperty("--rise", boxH * 0.74 + "px");
 
     applyTransform(intro.matte, v, intro.tFit);
@@ -204,8 +215,8 @@
   function drawIntroFrame() {
     const r = introTransform();
     if (!r) return;
-    applyTransform(intro.video, intro.v, r.t);
-    intro.video.classList.toggle("feather", r.k > 0.02);
+    applyTransform(intro.media, intro.v, r.t);
+    intro.media.classList.toggle("feather", r.k > 0.02);
   }
   function introLoop() {
     drawIntroFrame();
@@ -215,6 +226,7 @@
   function initIntro(scene, onDone) {
     intro.onDone = onDone;
     intro.v = introVariant(scene);
+    intro.kind = scene && scene.kind;
     const v = intro.v;
 
     if (!v) {
@@ -224,6 +236,17 @@
       return;
     }
     intro.matte.src = v.matte;
+    if (intro.kind === "still") {
+      // A real photo stands in for the reel: show it, then lift the title.
+      intro.media = intro.still;
+      intro.still.src = v.poster;
+      intro.still.hidden = false;
+      intro.video.hidden = true;
+      intro.video.removeAttribute("preload");
+      initIntroStill();
+      return;
+    }
+    intro.media = intro.video;
     intro.video.poster = v.poster;
     const webm = v.webm && intro.video.canPlayType('video/webm; codecs="vp9"');
     intro.video.src = webm ? v.webm : v.mp4;
@@ -257,6 +280,26 @@
     const p = intro.video.play();
     if (p && p.catch) p.catch(endReel);
     introLoop();
+  }
+
+  function initIntroStill() {
+    if (reduced) {
+      intro.state = "done";
+      layoutIntro();
+      intro.matte.classList.add("on");
+      finishIntro(true);
+      return;
+    }
+    if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+    window.scrollTo(0, 0);
+    lock();
+    intro.el.classList.add("is-playing");
+    intro.state = "playing";
+    layoutIntro();
+    const ready = (img) => (img.decode ? img.decode().catch(() => {}) : Promise.resolve());
+    const timeout = new Promise((r) => setTimeout(r, 2500));
+    Promise.race([Promise.all([ready(intro.still), ready(intro.matte)]), timeout])
+      .then(() => setTimeout(endReel, 450));
   }
 
   // Footage has settled: lift the title from behind the crate.
@@ -423,8 +466,10 @@
     el: $(".process"),
     stage: $(".process .pin-stage"),
     copy: $(".process-copy"),
+    wrap: $(".steps-wrap"),
     safeEl: $('[data-safe="process"]'),
     steps: $$(".process .step"),
+    caps: $$(".process .cap"),
     line: $(".steps-line"),
     marks: [0, 0.36, 0.68],
     active: -1,
@@ -438,21 +483,11 @@
 
   function layoutStepsLine() {
     const icons = process.steps.map((s) => $(".step-icon", s));
-    const a = rel(icons[0], process.copy), b = rel(icons[icons.length - 1], process.copy);
-    const horiz = STACKED.matches;
+    const a = rel(icons[0], process.wrap), b = rel(icons[icons.length - 1], process.wrap);
     const L = process.line.style;
-    process.line.classList.toggle("is-h", horiz);
-    if (horiz) {
-      L.left = a.left + a.width / 2 + "px";
-      L.top = a.top + a.height / 2 - 1 + "px";
-      L.width = b.left + b.width / 2 - (a.left + a.width / 2) + "px";
-      L.height = "2px";
-    } else {
-      L.left = a.left + a.width / 2 - 1 + "px";
-      L.top = a.top + a.height / 2 + "px";
-      L.height = b.top + b.height / 2 - (a.top + a.height / 2) + "px";
-      L.width = "2px";
-    }
+    L.left = a.left + a.width / 2 + "px";
+    L.top = a.top + a.height / 2 - 1 + "px";
+    L.width = b.left + b.width / 2 - (a.left + a.width / 2) + "px";
   }
 
   function updateProcess(p) {
@@ -474,12 +509,19 @@
         if (i === active) s.setAttribute("aria-current", "step");
         else s.removeAttribute("aria-current");
       });
+      process.caps.forEach((c, i) => {
+        c.classList.toggle("is-now", i === active);
+        if (i === active) c.removeAttribute("aria-hidden");
+        else c.setAttribute("aria-hidden", "true");
+      });
     }
     process.seq.setProgress(p);
   }
 
   // ============================================================== SHOP
   const shop = {
+    swing: $(".hang-swing"),
+    img: $(".hang-img"),
     el: $(".shop"),
     stage: $(".shop .pin-stage"),
     jarBox: $(".jar"),
@@ -504,6 +546,15 @@
       placePlate(shop.hangPlate, { left: 0, top: shop.jarSafe.offsetTop, width: box.width, height: box.height * 0.6 }, 6);
       return;
     }
+    if (shop.mango.kind === "still") {
+      // Hang the photo by its stem tip from the top edge of the screen.
+      const m = shop.mango, W = shop.hang.clientWidth, H = shop.hang.clientHeight;
+      const s = Math.min((W * 0.9) / m.w, (H * 0.46) / m.h);
+      const px = m.pivot[0] * m.w * s, py = m.pivot[1] * m.h * s;
+      Object.assign(shop.swing.style, { left: W / 2 - (m.w * s) / 2 + px + "px", top: "-2px" });
+      Object.assign(shop.img.style, { width: m.w * s + "px", height: m.h * s + "px", left: -px + "px", top: -py + "px" });
+      return;
+    }
     const t = fitBox(shop.mango, box, { fill: 0.92, anchorTop: true });
     applyTransform(shop.video, shop.mango, t);
   }
@@ -512,12 +563,19 @@
     shop.mango = scene && scene.ready ? scene : null;
     shop.hangPlate.hidden = !!shop.mango;
     if (!shop.mango) return;
+    if (shop.mango.kind === "still") {
+      shop.img.src = shop.mango.src;
+      shop.swing.hidden = false;
+      shop.video.hidden = true;
+      layoutMango();
+      return;
+    }
     shop.video.classList.add("feather-top-open");
     shop.video.poster = scene.poster;
     layoutMango();
   }
   function loadMango() {
-    if (!shop.mango || shop.video.src) return;
+    if (!shop.mango || !shop.mango.mp4 || shop.video.src) return;
     const webm = shop.mango.webm && shop.video.canPlayType('video/webm; codecs="vp9"');
     shop.video.src = webm ? shop.mango.webm : shop.mango.mp4;
     shop.video.preload = reduced ? "none" : "auto";
@@ -526,7 +584,7 @@
   if ("IntersectionObserver" in window) {
     new IntersectionObserver(([e]) => {
       shop.inView = e.isIntersecting;
-      if (!shop.video.src || reduced) return;
+      if (!shop.video.getAttribute("src") || reduced) return;
       if (e.isIntersecting) shop.video.play().catch(() => {});
       else shop.video.pause();
     }, { rootMargin: "100px" }).observe(shop.el);
@@ -560,6 +618,15 @@
   function layoutAll() {
     layoutIntro();
     layoutStepsLine();
+    // Stacked screens: the pinned jar takes what the order block leaves free,
+    // so the block never slides under it.
+    if (STACKED.matches && !reduced) {
+      const free = window.innerHeight - form.offsetHeight;
+      shop.stage.style.height = Math.max(220, Math.min(window.innerHeight * 0.56, free)) + "px";
+      shop.stage.style.minHeight = "0";
+    } else {
+      shop.stage.style.height = shop.stage.style.minHeight = "";
+    }
     process.seq.resize();
     shop.seq.resize();
     layoutMango();
@@ -586,7 +653,14 @@
     skipIntro();
     let y = 0;
     if (id === "shop") y = pinEndY(shop.el);
-    else if (id !== "top") {
+    else if (id === "process" && a.dataset.step) {
+      // Footer links land on their own step, just past where it starts.
+      const top = process.el.getBoundingClientRect().top + window.scrollY;
+      const dist = Math.max(0, process.el.offsetHeight - window.innerHeight);
+      const m = process.marks, k = Number(a.dataset.step);
+      const at = k < m.length - 1 ? (m[k] + m[k + 1]) / 2 : (m[k] + 1) / 2;
+      y = top + dist * (reduced ? 0 : at);
+    } else if (id !== "top") {
       const el = document.getElementById(id);
       if (!el) return;
       y = el.getBoundingClientRect().top + window.scrollY;

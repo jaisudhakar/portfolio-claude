@@ -1,9 +1,57 @@
 {
   "note": "Written by production/tools/build_media.py. Scenes with ready:false show a 'Footage pending' plate on the page.",
   "scenes": {
-    "intro": { "ready": false },
-    "process": { "ready": false, "steps": [0, 0.36, 0.68] },
-    "mango": { "ready": false },
-    "jar": { "ready": false }
+    "intro": {
+      "ready": true,
+      "kind": "still",
+      "variants": {
+        "landscape": {
+          "w": 1024,
+          "h": 1024,
+          "poster": "media/still/intro.webp",
+          "matte": "media/still/intro-matte.webp",
+          "bbox": [
+            0.1865,
+            0.1279,
+            0.9229,
+            0.8438
+          ],
+          "body": [
+            0.1865,
+            0.6885
+          ],
+          "fruitTop": 0.2153,
+          "fruitBottom": 0.8428
+        }
+      }
+    },
+    "process": {
+      "ready": false,
+      "steps": [
+        0,
+        0.36,
+        0.68
+      ]
+    },
+    "mango": {
+      "ready": true,
+      "kind": "still",
+      "w": 764,
+      "h": 764,
+      "src": "media/still/mango-hang.webp",
+      "pivot": [
+        0.3992,
+        0.0092
+      ],
+      "bbox": [
+        0,
+        0,
+        1,
+        1
+      ]
+    },
+    "jar": {
+      "ready": false
+    }
   }
 }
