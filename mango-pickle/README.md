@@ -29,8 +29,8 @@ photos in `production/photos/`:
 
 | Scene | Photo | What the page does with it |
 | --- | --- | --- |
-| Intro | `crate.webp` | A slow pull-back from a close-up of the crate's slotted front to the whole crate, then "Mango *Pickle*" rises from behind its rim |
-| How it's made: Picked green | `mango.webp` | The mango, cut out and set on red |
+| Intro | `crate.webp`, `mango.webp` | A slow pull-back from a close-up of the crate's slotted front to the whole crate. Then 25 cut-outs of the mango (leaf removed) drop in under real gravity, bounce once and settle into a heap, and "Mango *Pickle*" rises from behind the fruit |
+| How it's made: Picked green | `mango.webp` | Four raw mangoes hanging in the air |
 | How it's made: Cut fresh | `cutting.webp` | The mango splitting into cubes mid-air |
 | How it's made: Spiced and oiled | `jar-full.webp` | A close crop of the finished pickle, dissolved into red |
 | Product: jar | `jar-empty.webp`, `jar-full.webp` | The empty jar fills from the base up as you scroll, then the gold lid drops on |
@@ -43,7 +43,9 @@ Rebuild them with `python3 production/tools/photo_stills.py`. It does four
 things:
 
 - grades each backdrop to exactly the page cream or red;
-- cuts out the crate, the mango and the gold lid;
+- cuts out the crate (and its front wall, laid over the heap of mangoes), the
+  mango (with and without its leaf) and the gold lid;
+- lays out the heap of mangoes in the crate (positions, turns, drop order);
 - scales the empty jar to line up with the filled one;
 - writes `media/still/` and marks those scenes `"kind": "still"` or
   `"stills"` in the manifest.

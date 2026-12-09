@@ -152,6 +152,54 @@ def box_of(mask: np.ndarray) -> tuple[int, int, int, int]:
     return xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
 
 
+def fruit_only(f: np.ndarray, rgb: np.ndarray, a: np.ndarray) -> np.ndarray:
+    """Alpha of the mango with its stem but without the leaf: leaf pixels (dark
+    green, right of the stem) are dropped, then only the blob holding the
+    fruit's centre is kept."""
+    h, w = a.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    r, g = f[..., 0], f[..., 1]
+    leaf = (xx > 0.574 * w) & ((r < 105) | (yy < 0.262 * h)) & ~((r > g) & (xx < 0.586 * w))
+    m = (a > 0.5) & ~leaf
+    im = Image.new("L", (w, h), 0)
+    im.paste(Image.fromarray((m * 255).astype(np.uint8)))
+    ys, xs = np.nonzero(m)
+    ImageDraw.floodfill(im, (int(np.median(xs)), int(np.median(ys))), 128)
+    body = _blur((np.asarray(im) == 128).astype(np.float32), 2.0) > 0.5
+    return np.minimum(a, np.clip(_blur(body.astype(np.float32), 1.0), 0, 1))
+
+
+def sprite(rgb: np.ndarray, a: np.ndarray, path: Path, height: int) -> dict:
+    """Crop a cut-out to its box, choke the edge a touch (no cream from the
+    original backdrop shows on other colours) and save it at a given height."""
+    a = np.clip((a - 0.35) / 0.65, 0, 1)
+    x0, y0, x1, y1 = box_of(a > 0.02)
+    pad = 4
+    x0, y0 = max(0, x0 - pad), max(0, y0 - pad)
+    x1, y1 = min(a.shape[1], x1 + pad), min(a.shape[0], y1 + pad)
+    pm = np.dstack([rgb[y0:y1, x0:x1] * a[y0:y1, x0:x1, None], a[y0:y1, x0:x1] * 255])
+    img = Image.fromarray(pm.round().clip(0, 255).astype(np.uint8), "RGBA")
+    w = int(round(img.width * height / img.height))
+    img = img.resize((w, height), Image.LANCZOS)
+    arr = np.asarray(img).astype(np.float32)
+    al = arr[..., 3:4]
+    arr[..., :3] = np.where(al > 0, arr[..., :3] * 255.0 / np.maximum(al, 1), 0)   # un-premultiply
+    Image.fromarray(arr.round().clip(0, 255).astype(np.uint8), "RGBA").save(path, "WEBP", quality=90, method=6, exact=True)
+    return {"src": rel(path), "w": w, "h": height}
+
+
+def rotated(img: Image.Image, deg: float) -> Image.Image:
+    """Rotate an RGBA sprite (premultiplied, so edges stay clean)."""
+    arr = np.asarray(img).astype(np.float32)
+    pm = arr.copy()
+    pm[..., :3] *= arr[..., 3:4] / 255.0
+    out = Image.fromarray(pm.round().astype(np.uint8), "RGBA").rotate(deg, resample=Image.BICUBIC, expand=True)
+    pr = np.asarray(out).astype(np.float32)
+    al = pr[..., 3:4]
+    pr[..., :3] = np.where(al > 0, pr[..., :3] * 255.0 / np.maximum(al, 1), 0)
+    return Image.fromarray(pr.round().clip(0, 255).astype(np.uint8), "RGBA")
+
+
 # ------------------------------------------------------------------ mango
 def mango_scenes() -> tuple[dict, np.ndarray, np.ndarray]:
     """The hanging mango (red product scene). Returns (entry, rgb, alpha) of
@@ -203,11 +251,50 @@ def mango_scenes() -> tuple[dict, np.ndarray, np.ndarray]:
         "bbox": [0, 0, 1, 1],
     }
     print(f"mango: turned {angle:.1f} deg to hang")
-    return entry, rgb, a
+    fa = fruit_only(f, rgb, a)
+    fruit = sprite(rgb, fa, OUT / "mango-fruit.webp", 360)
+    return entry, rgb, fa, fruit
 
 
 # ------------------------------------------------------------------ intro
-def crate_intro() -> dict:
+def pile_layout(fruit: dict, rim: float) -> list[dict]:
+    """Where each mango comes to rest in the crate (photo pixels), heaped in the
+    middle. Back rows first: that is also the drawing and drop order."""
+    rng = np.random.default_rng(7)
+    s0 = 215 / fruit["h"]                       # a mango about 215 px long
+    rows = [
+        (rim + 100, np.linspace(395, 1150, 7), 0.0),     # back
+        (rim + 55, np.linspace(500, 1055, 5), 30.0),     # top of the heap
+        (rim + 170, np.linspace(385, 1170, 7), 0.0),     # middle
+        (rim + 240, np.linspace(420, 1135, 6), 0.0),     # front, mostly behind the wall
+    ]
+    items = []
+    for row, (y, xs, bump) in enumerate(rows):
+        for x in xs:
+            lying = rng.random() < 0.75
+            rot = (rng.choice([-1, 1]) * rng.uniform(62, 112)) if lying else rng.uniform(-28, 28)
+            yy = y + bump * ((x - 775) / 300) ** 2
+            items.append({
+                "x": round(float(x + rng.uniform(-14, 14)), 1),
+                "y": round(float(yy + rng.uniform(-12, 12)), 1),
+                "rot": round(float(rot), 1),
+                "spin": round(float(rng.uniform(-55, 55)), 1),   # turn while falling
+                "s": round(float(s0 * rng.uniform(0.93, 1.07)), 4),
+                "delay": round(float(row * 0.26 + rng.uniform(0, 0.32)), 3),
+            })
+    return items
+
+
+def pile_top(items: list[dict], fruit: dict) -> float:
+    top = 1e9
+    for it in items:
+        t = math.radians(it["rot"])
+        hh = (abs(math.sin(t)) * fruit["w"] + abs(math.cos(t)) * fruit["h"]) * it["s"] / 2
+        top = min(top, it["y"] - hh)
+    return top
+
+
+def crate_intro(fruit: dict) -> dict:
     """The empty red crate on cream: graded photo plus a solid matte of the
     crate, laid over the title so "Mango Pickle" rises from behind its rim."""
     f = load("crate.webp")
@@ -223,11 +310,19 @@ def crate_intro() -> dict:
     solid = _blur(solid.astype(np.float32), 1.5) > 0.5
     a = np.clip(_blur(solid.astype(np.float32), 0.8), 0, 1)
     save_rgba(graded, a, OUT / "intro-matte.webp")
+    # The front wall and side rims, laid over the mangoes so they sit inside.
+    yy, xx = np.mgrid[0:h, 0:w]
+    front_top = 0.473 * h
+    fa = a * ((yy >= front_top) | (xx < 0.171 * w) | (xx > 0.83 * w))
+    save_rgba(graded, fa, OUT / "intro-front.webp")
 
     x0, y0, x1, y1 = box_of(solid)
     mid = range(int(x0 + 0.2 * (x1 - x0)), int(x0 + 0.8 * (x1 - x0)))
     rim = float(np.median([np.argmax(solid[:, c]) for c in mid]))
-    print(f"crate: backdrop {bg0.round(1)} -> {CREAM}; box {x0},{y0}-{x1},{y1}; rim y {rim:.0f}")
+    items = pile_layout(fruit, rim)
+    top = pile_top(items, fruit)
+    print(f"crate: backdrop {bg0.round(1)} -> {CREAM}; box {x0},{y0}-{x1},{y1}; rim y {rim:.0f}; "
+          f"{len(items)} mangoes, heap top y {top:.0f}")
     return {
         "ready": True,
         "kind": "still",
@@ -241,6 +336,13 @@ def crate_intro() -> dict:
                 "fruitTop": round(rim / h, 4),
                 # Where the opening close-up looks: the slotted front wall.
                 "focus": r4([(x0 + x1) / 2 / w, (y0 + 0.72 * (y1 - y0)) / h]),
+                # Raw mangoes that drop into the crate, in photo pixels.
+                "pile": {
+                    "fruit": fruit,
+                    "front": rel(OUT / "intro-front.webp"),
+                    "top": round(top / h, 4),
+                    "items": items,
+                },
             }
         },
     }
@@ -248,6 +350,7 @@ def crate_intro() -> dict:
 
 # ------------------------------------------------------------------ process
 SIDE = 1024
+ROOT_STILL = OUT
 
 
 def red_square(img_rgb: np.ndarray, field: np.ndarray) -> np.ndarray:
@@ -275,9 +378,15 @@ def on_red(rgb: np.ndarray, a: np.ndarray, height_frac: float, cx: float = 0.5, 
 def process_scene(mango_rgb: np.ndarray, mango_a: np.ndarray, jar_full_graded: np.ndarray) -> dict:
     paths = []
     # 1. Picked green: the whole raw mango, upright, floating on red.
-    # Choke the edge a touch so no cream from the original backdrop shows on red.
-    choked = np.clip((mango_a - 0.35) / 0.65, 0, 1)
-    picked = on_red(mango_rgb, choked, 0.62, 0.5, 0.48)
+    # Four raw mangoes hanging in the air, as they leap from the crate.
+    fruit = Image.open(ROOT_STILL / "mango-fruit.webp").convert("RGBA")
+    canvas = Image.new("RGBA", (SIDE, SIDE), tuple(int(v) for v in RED) + (255,))
+    for cx, cy, deg, hgt in ((0.43, 0.29, 14, 300), (0.63, 0.45, -28, 290),
+                             (0.37, 0.64, 58, 285), (0.63, 0.73, -12, 310)):
+        sp = fruit.resize((int(fruit.width * hgt / fruit.height), hgt), Image.LANCZOS)
+        sp = rotated(sp, deg)
+        canvas.alpha_composite(sp, (int(cx * SIDE - sp.width / 2), int(cy * SIDE - sp.height / 2)))
+    picked = np.asarray(canvas.convert("RGB")).astype(np.float32)
     paths.append(OUT / "step-picked.webp")
     bm.save_webp(picked, paths[-1], q=88)
 
@@ -398,8 +507,8 @@ def main() -> int:
             print(f"missing {rel(PHOTOS / n)}")
             return 1
     OUT.mkdir(parents=True, exist_ok=True)
-    mango, mrgb, ma = mango_scenes()
-    intro = crate_intro()
+    mango, mrgb, ma, fruit = mango_scenes()
+    intro = crate_intro(fruit)
     jar, gfull = jar_scene()
     process = process_scene(mrgb, ma, gfull)
 
