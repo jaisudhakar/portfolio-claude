@@ -1,130 +1,288 @@
 {
   "about": "Single source of truth for the Mango Pickle footage. Stills are generated in order; each one is an edit of the still named in 'edit_of' (same camera, light and set). Clips are generated between a start and end still. Raw downloads go in production/raw/<id>.png|mp4 and build_media.py turns them into web media.",
-
   "models": {
-    "still": { "model": "gpt_image_2_6", "quality": "high", "resolution": "2k" },
-    "clip": { "model": "seedance_2_5", "mode": "omni_reference", "resolution": "1080p", "generate_audio": false, "bitrate_mode": "high" },
-    "clip_fallbacks": ["minimax_h3", "magi_2"]
+    "still": {
+      "model": "gpt_image_2_6",
+      "quality": "high",
+      "resolution": "2k"
+    },
+    "clip": {
+      "model": "seedance_2_5",
+      "mode": "omni_reference",
+      "resolution": "1080p",
+      "generate_audio": false,
+      "bitrate_mode": "high"
+    },
+    "clip_fallbacks": [
+      "minimax_h3",
+      "magi_2"
+    ]
   },
-
   "style": {
     "cream": "Photoreal studio product photograph. Seamless infinity-cove backdrop in one flat, even warm cream colour (#FFF3DF), no texture, no horizon line, no vignette, no gradient. Large soft key light from above-left, gentle soft contact shadow directly under objects only. 50mm lens, f/8, everything sharp. Natural, appetising colour, high detail. No people, no hands, no text, no logos, no labels, no other props.",
     "red": "Photoreal studio product photograph. Seamless infinity-cove backdrop in one flat, even deep chilli red colour (#A8161A), no texture, no horizon line, no vignette, no gradient. Large soft key light from above-left, gentle soft contact shadow directly under objects only. 50mm lens, f/8, everything sharp. Natural, appetising colour, high detail. No people, no hands, no text, no logos, no labels, no other props.",
     "motion": "Photoreal. Real gravity, real-time speed, no slow motion, no speed ramp. Objects keep their exact shape, count and colour; nothing morphs, melts or appears from nowhere. Backdrop stays one flat even colour. No people, no hands, no text, no captions, no logos."
   },
-
   "stills": [
     {
-      "id": "S_I2", "aspect_ratio": "16:9", "style": "cream", "edit_of": null,
+      "id": "S_I2",
+      "aspect_ratio": "16:9",
+      "style": "cream",
+      "edit_of": null,
       "prompt": "Master establishing shot. One empty glossy red polypropylene produce crate (classic ventilated market crate: horizontal rectangular slots on all four sides, moulded ribs, slightly rounded corners, a few honest scuffs) sits on the cream seamless floor, three-quarter front view from a slight high angle. The crate is centred horizontally and occupies the middle 52% of the frame width; its top rim sits at 44% of frame height and its base at 76%. Wide, clean cream space all around, especially above and below. The crate is empty."
     },
     {
-      "id": "S_I1", "aspect_ratio": "16:9", "style": "cream", "edit_of": "S_I2",
+      "id": "S_I1",
+      "aspect_ratio": "16:9",
+      "style": "cream",
+      "edit_of": "S_I2",
       "prompt": "Same crate, same light, same set. Extreme close-up: the camera has moved in until the front slotted side wall of the red crate fills the entire frame edge to edge, square-on. Horizontal rectangular slots and moulded ribs are crisp; the cream backdrop shows through the slots. No crate edges visible."
     },
     {
-      "id": "S_I3", "aspect_ratio": "16:9", "style": "cream", "edit_of": "S_I2",
+      "id": "S_I3",
+      "aspect_ratio": "16:9",
+      "style": "cream",
+      "edit_of": "S_I2",
       "prompt": "Identical camera, crate, framing and light. The crate is now full of 14 to 16 whole raw green Indian mangoes (firm, unripe, oblong Totapuri-type with a pointed tip, matte deep-green skin with faint lighter speckles, a few with a short stem), resting naturally and heaped into a gentle rounded mound that rises slightly above the rim, highest in the middle. Nothing else changes."
     },
     {
-      "id": "S_I2p", "aspect_ratio": "9:16", "style": "cream", "edit_of": "S_I2",
+      "id": "S_I2p",
+      "aspect_ratio": "9:16",
+      "style": "cream",
+      "edit_of": "S_I2",
       "prompt": "Same crate, same light and set, recomposed for a tall vertical frame. The empty red crate is centred and occupies the middle 76% of the frame width; its top rim sits at 47% of frame height and its base at 64%. Lots of clean cream space above and below."
     },
     {
-      "id": "S_I1p", "aspect_ratio": "9:16", "style": "cream", "edit_of": "S_I2p",
+      "id": "S_I1p",
+      "aspect_ratio": "9:16",
+      "style": "cream",
+      "edit_of": "S_I2p",
       "prompt": "Same crate, same light, same set. Extreme close-up: the front slotted side wall of the red crate fills the entire tall frame edge to edge, square-on, slots crisp, cream backdrop visible through the slots. No crate edges visible."
     },
     {
-      "id": "S_I3p", "aspect_ratio": "9:16", "style": "cream", "edit_of": "S_I2p",
+      "id": "S_I3p",
+      "aspect_ratio": "9:16",
+      "style": "cream",
+      "edit_of": "S_I2p",
       "prompt": "Identical camera, crate, framing and light. The crate is now full of 14 to 16 whole raw green Indian mangoes (same mangoes as the landscape shot: oblong, pointed tip, matte deep-green skin), heaped into a gentle rounded mound slightly above the rim, highest in the middle. Nothing else changes."
     },
-
     {
-      "id": "S_P1", "aspect_ratio": "1:1", "style": "red", "edit_of": "S_I3",
+      "id": "S_P1",
+      "aspect_ratio": "1:1",
+      "style": "red",
+      "edit_of": "S_I3",
       "prompt": "The same red crate of the same raw green mangoes, now on the flat chilli-red seamless set. Camera lower and closer: the crate sits in the bottom-left of the frame, cropped by the bottom edge just below its rim and by the left edge, so only its top third and the mound of mangoes show; the mangoes' highest point is at 72% of frame height. The upper two thirds and the right half of the frame are empty red space. The crate plastic is a slightly darker, glossier red than the backdrop so it reads clearly."
     },
     {
-      "id": "S_P2", "aspect_ratio": "1:1", "style": "red", "edit_of": "S_P1",
+      "id": "S_P2",
+      "aspect_ratio": "1:1",
+      "style": "red",
+      "edit_of": "S_P1",
       "prompt": "Identical camera, crate and light. Three mangoes have leapt up out of the crate and are frozen mid-air in the upper-centre of the frame, each cleanly sliced into skin-on raw mango cubes (about 2 cm, pale greenish-white crisp flesh, deep-green skin on one face, a few pieces with a sliver of the white seed husk). The cubes are just separating, tumbling apart in a loose cloud with a few tiny juice droplets. Motion frozen, crisp, no blur. The crate and the remaining mangoes below are unchanged."
     },
     {
-      "id": "S_P3", "aspect_ratio": "1:1", "style": "red", "edit_of": "S_P2",
+      "id": "S_P3",
+      "aspect_ratio": "1:1",
+      "style": "red",
+      "edit_of": "S_P2",
       "prompt": "Same red seamless set and light. The camera has slid to the right and the crate is now out of frame. In the centre of the red floor sits a neat rounded pile of about 60 skin-on raw mango cubes (same cubes: pale greenish-white flesh, deep-green skin), freshly cut and slightly glistening. The pile occupies the middle 50% of the frame width; its top is at 45% of frame height and its base at 78%."
     },
     {
-      "id": "S_P4", "aspect_ratio": "1:1", "style": "red", "edit_of": "S_P3",
+      "id": "S_P4",
+      "aspect_ratio": "1:1",
+      "style": "red",
+      "edit_of": "S_P3",
       "prompt": "Identical camera, pile, framing and light. The cubes are now generously dusted with bright red Guntur chilli powder, scattered with coarse white salt crystals and small black-brown mustard seeds, and a thin glossy ribbon of golden sesame oil has trickled over the top so the spices glisten. A little chilli powder and a few seeds have settled on the floor right around the pile. Nothing else changes."
     },
-
     {
-      "id": "S_M1", "aspect_ratio": "9:16", "style": "red", "edit_of": "S_I3",
+      "id": "S_M1",
+      "aspect_ratio": "9:16",
+      "style": "red",
+      "edit_of": "S_I3",
       "prompt": "One single whole raw green mango (same variety: oblong, pointed tip, matte deep-green skin) hangs by its short natural stem from a thin natural jute twine that runs perfectly straight up and leaves the top edge of the frame. The mango hangs centred, its top at 30% and its tip at 52% of frame height; empty red space below. Soft top light, faint soft shadow on the backdrop behind. Nothing else in frame."
     },
-
     {
-      "id": "S_J1", "aspect_ratio": "1:1", "style": "red", "edit_of": "S_P4",
+      "id": "S_J1",
+      "aspect_ratio": "1:1",
+      "style": "red",
+      "edit_of": "S_P4",
       "prompt": "A premium empty glass jar stands centred on the chilli-red seamless floor: thick crystal-clear glass, straight cylindrical body with softly rounded shoulders, wide mouth with an exposed threaded neck, heavy base, no label, spotless. The jar occupies the middle 42% of the frame width; its rim is at 22% and its base at 84% of frame height. Crisp highlights down the glass edges. No lid in frame."
     },
     {
-      "id": "S_J2", "aspect_ratio": "1:1", "style": "red", "edit_of": "S_J1",
+      "id": "S_J2",
+      "aspect_ratio": "1:1",
+      "style": "red",
+      "edit_of": "S_J1",
       "prompt": "Identical camera, jar, framing and light. The jar is now filled to just below the threaded neck with thick, oily Andhra raw mango pickle (avakaya): chunky skin-on mango pieces coated in deep red chilli masala, mustard seeds visible against the glass, a glossy layer of red-tinted sesame oil on top and clinging to the inside of the glass. The outside of the glass is clean. No lid."
     },
     {
-      "id": "S_J3", "aspect_ratio": "1:1", "style": "red", "edit_of": "S_J2",
+      "id": "S_J3",
+      "aspect_ratio": "1:1",
+      "style": "red",
+      "edit_of": "S_J2",
       "prompt": "Identical camera, jar, pickle, framing and light. A polished warm-gold metal screw lid is now sealed tight on the jar, with fine knurled edge and soft reflections. Nothing else changes."
     }
   ],
-
   "clips": [
-    { "id": "A1", "start": "S_I1", "end": "S_I2", "duration": 4, "aspect_ratio": "16:9",
-      "prompt": "One smooth, continuous camera pull-back (dolly out) from an extreme close-up of the red crate's slotted side to the wide shot of the whole empty crate on the cream seamless set. Steady speed with a gentle ease-out at the end, no shake, no rotation. The crate itself does not move or change." },
-    { "id": "A2", "start": "S_I2", "end": "S_I3", "duration": 5, "aspect_ratio": "16:9",
-      "prompt": "Camera locked off, no movement. Raw green mangoes drop in from above the top of frame into the empty red crate, a few at a time, with real weight: they thud, bounce once or twice, knock against each other and roll into place, building a gentle mound. Everything settles completely still for the final second. The crate stays exactly in place." },
-    { "id": "A1p", "start": "S_I1p", "end": "S_I2p", "duration": 4, "aspect_ratio": "9:16",
-      "prompt": "One smooth, continuous camera pull-back (dolly out) from an extreme close-up of the red crate's slotted side to the wide shot of the whole empty crate on the cream seamless set. Steady speed with a gentle ease-out at the end, no shake, no rotation. The crate itself does not move or change." },
-    { "id": "A2p", "start": "S_I2p", "end": "S_I3p", "duration": 5, "aspect_ratio": "9:16",
-      "prompt": "Camera locked off, no movement. Raw green mangoes drop in from above the top of frame into the empty red crate, a few at a time, with real weight: they thud, bounce once or twice, knock against each other and roll into place, building a gentle mound. Everything settles completely still for the final second. The crate stays exactly in place." },
-
-    { "id": "B1", "start": "S_P1", "end": "S_P2", "duration": 5, "aspect_ratio": "1:1",
-      "prompt": "Camera locked off. Three raw green mangoes spring up out of the crate with real momentum, arcing upward and to the right. At the top of their arc each one is sliced cleanly in mid-air into skin-on cubes that split apart along crisp straight cuts, fruit-ninja style, with a few tiny juice droplets. No blades, knives or hands are visible." },
-    { "id": "B2", "start": "S_P2", "end": "S_P3", "duration": 5, "aspect_ratio": "1:1",
-      "prompt": "The cloud of cut mango cubes falls under real gravity, arcing down to the right, and lands on the red floor, bouncing and tumbling into one rounded pile. The camera follows with one smooth sideways slide to the right so the crate leaves frame on the left and the pile ends centred. The cubes keep their shape and count; everything settles still at the end." },
-    { "id": "B3", "start": "S_P3", "end": "S_P4", "duration": 6, "aspect_ratio": "1:1",
-      "prompt": "Camera locked off. From above, out of frame, a soft stream of bright red chilli powder pours onto the pile and puffs slightly; then coarse white salt crystals rain down and bounce off the cubes; then small black mustard seeds patter down and skitter; finally a thin, slow drizzle of golden sesame oil runs over the top and makes everything glisten. No hands, spoons, bowls or bottles visible." },
-
-    { "id": "D1", "start": "S_M1", "end": "S_M1", "duration": 6, "aspect_ratio": "9:16",
-      "prompt": "Camera locked off. The hanging raw mango sways very gently from side to side on its twine, as if in a faint breeze: a small, slow pendulum swing of a few degrees with a slight natural twist, easing back to exactly its starting position at the end so the clip loops seamlessly. The twine stays attached and straight above the mango." },
-
-    { "id": "C1", "start": "S_J1", "end": "S_J2", "duration": 6, "aspect_ratio": "1:1",
-      "prompt": "Camera locked off. A thick, glossy stream of red mango pickle pours straight down from above, out of frame, into the empty glass jar and fills it steadily from the bottom up: mango pieces tumble and settle, masala folds over itself, red oil rises and clings to the inside of the glass, finishing just below the threaded neck. The pour stops and leaves the frame at the end. No hands, spoon, ladle or container visible." },
-    { "id": "C2", "start": "S_J2", "end": "S_J3", "duration": 4, "aspect_ratio": "1:1",
-      "prompt": "Camera locked off. A polished gold screw lid descends straight down from above, out of frame, lands squarely on the jar's threaded neck and turns a quarter turn to seal, settling with the tiniest bounce. No hands visible. The jar does not move." }
+    {
+      "id": "A1",
+      "start": "S_I1",
+      "end": "S_I2",
+      "duration": 4,
+      "aspect_ratio": "16:9",
+      "prompt": "One smooth, continuous camera pull-back (dolly out) from an extreme close-up of the red crate's slotted side to the wide shot of the whole empty crate on the cream seamless set. Steady speed with a gentle ease-out at the end, no shake, no rotation. The crate itself does not move or change."
+    },
+    {
+      "id": "A2",
+      "start": "S_I2",
+      "end": "S_I3",
+      "duration": 5,
+      "aspect_ratio": "16:9",
+      "prompt": "Camera locked off, no movement. Raw green mangoes drop in from above the top of frame into the empty red crate, a few at a time, with real weight: they thud, bounce once or twice, knock against each other and roll into place, building a gentle mound. Everything settles completely still for the final second. The crate stays exactly in place."
+    },
+    {
+      "id": "A1p",
+      "start": "S_I1p",
+      "end": "S_I2p",
+      "duration": 4,
+      "aspect_ratio": "9:16",
+      "prompt": "One smooth, continuous camera pull-back (dolly out) from an extreme close-up of the red crate's slotted side to the wide shot of the whole empty crate on the cream seamless set. Steady speed with a gentle ease-out at the end, no shake, no rotation. The crate itself does not move or change."
+    },
+    {
+      "id": "A2p",
+      "start": "S_I2p",
+      "end": "S_I3p",
+      "duration": 5,
+      "aspect_ratio": "9:16",
+      "prompt": "Camera locked off, no movement. Raw green mangoes drop in from above the top of frame into the empty red crate, a few at a time, with real weight: they thud, bounce once or twice, knock against each other and roll into place, building a gentle mound. Everything settles completely still for the final second. The crate stays exactly in place."
+    },
+    {
+      "id": "B1",
+      "start": "S_P1",
+      "end": "S_P2",
+      "duration": 5,
+      "aspect_ratio": "1:1",
+      "prompt": "Camera locked off. Three raw green mangoes spring up out of the crate with real momentum, arcing upward and to the right. At the top of their arc each one is sliced cleanly in mid-air into skin-on cubes that split apart along crisp straight cuts, fruit-ninja style, with a few tiny juice droplets. No blades, knives or hands are visible."
+    },
+    {
+      "id": "B2",
+      "start": "S_P2",
+      "end": "S_P3",
+      "duration": 5,
+      "aspect_ratio": "1:1",
+      "prompt": "The cloud of cut mango cubes falls under real gravity, arcing down to the right, and lands on the red floor, bouncing and tumbling into one rounded pile. The camera follows with one smooth sideways slide to the right so the crate leaves frame on the left and the pile ends centred. The cubes keep their shape and count; everything settles still at the end."
+    },
+    {
+      "id": "B3",
+      "start": "S_P3",
+      "end": "S_P4",
+      "duration": 6,
+      "aspect_ratio": "1:1",
+      "prompt": "Camera locked off. From above, out of frame, a soft stream of bright red chilli powder pours onto the pile and puffs slightly; then coarse white salt crystals rain down and bounce off the cubes; then small black mustard seeds patter down and skitter; finally a thin, slow drizzle of golden sesame oil runs over the top and makes everything glisten. No hands, spoons, bowls or bottles visible."
+    },
+    {
+      "id": "D1",
+      "start": "S_M1",
+      "end": "S_M1",
+      "duration": 6,
+      "aspect_ratio": "9:16",
+      "prompt": "Camera locked off. The hanging raw mango sways very gently from side to side on its twine, as if in a faint breeze: a small, slow pendulum swing of a few degrees with a slight natural twist, easing back to exactly its starting position at the end so the clip loops seamlessly. The twine stays attached and straight above the mango."
+    },
+    {
+      "id": "C1",
+      "start": "S_J1",
+      "end": "S_J2",
+      "duration": 6,
+      "aspect_ratio": "1:1",
+      "prompt": "Camera locked off. A thick, glossy stream of red mango pickle pours straight down from above, out of frame, into the empty glass jar and fills it steadily from the bottom up: mango pieces tumble and settle, masala folds over itself, red oil rises and clings to the inside of the glass, finishing just below the threaded neck. The pour stops and leaves the frame at the end. No hands, spoon, ladle or container visible."
+    },
+    {
+      "id": "C2",
+      "start": "S_J2",
+      "end": "S_J3",
+      "duration": 4,
+      "aspect_ratio": "1:1",
+      "prompt": "Camera locked off. A polished gold screw lid descends straight down from above, out of frame, lands squarely on the jar's threaded neck and turns a quarter turn to seal, settling with the tiniest bounce. No hands visible. The jar does not move."
+    }
   ],
-
   "build": {
     "fps": 24,
     "dissolve": 0.35,
     "scenes": {
       "intro": {
-        "type": "reel", "bg": "#FFF3DF",
+        "type": "reel",
+        "bg": "#FFF3DF",
         "variants": {
-          "landscape": { "clips": ["A1", "A2"] },
-          "portrait": { "clips": ["A1p", "A2p"] }
+          "landscape": {
+            "clips": [
+              "A1",
+              "A2"
+            ]
+          },
+          "portrait": {
+            "clips": [
+              "A1p",
+              "A2p"
+            ]
+          }
         },
         "settled_from": 0.92
       },
       "process": {
-        "type": "frames", "bg": "#A8161A", "clips": ["B1", "B2", "B3"],
-        "frame_fps": 18, "sizes": [720, 1080, 1600],
-        "steps_at": [["B1", 0], ["B1", 0.5], ["B3", 0]]
+        "type": "frames",
+        "bg": "#A8161A",
+        "clips": [
+          "B1",
+          "B2",
+          "B3"
+        ],
+        "frame_fps": 18,
+        "sizes": [
+          720,
+          1080,
+          1600
+        ],
+        "steps_at": [
+          [
+            "B1",
+            0
+          ],
+          [
+            "B1",
+            0.45
+          ],
+          [
+            "B3",
+            0
+          ]
+        ]
       },
       "jar": {
-        "type": "frames", "bg": "#A8161A", "clips": ["C1", "C2"],
-        "bbox_from": 0.85, "frame_fps": 18, "sizes": [720, 1080, 1600]
+        "type": "frames",
+        "bg": "#A8161A",
+        "clips": [
+          "C1"
+        ],
+        "bbox_from": 0.85,
+        "frame_fps": 18,
+        "sizes": [
+          720,
+          1080,
+          1600
+        ]
       },
       "mango": {
-        "type": "loop", "bg": "#A8161A", "clips": ["D1"], "loop_blend": 0.6
+        "type": "loop",
+        "bg": "#A8161A",
+        "clips": [
+          "D1"
+        ],
+        "loop_blend": 0.6
       }
     }
+  },
+  "generated_with": {
+    "tool": "Kling AI (image-to-video, kling-video-v2_5, 1080p, no audio)",
+    "note": "Start and end frames are the real photos in production/photos/ (and stills made from them); see production/kling.json for each clip's frames and prompt."
   }
 }

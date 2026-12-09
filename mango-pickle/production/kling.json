@@ -1,0 +1,26 @@
+{
+  "about": "Clips generated with Kling AI image-to-video (kling-video-v2_5, 1080p, audio off) from the real photos in production/photos/. Raw downloads go to production/raw/<id>.mp4 (git-ignored); build_media.py grades and joins them.",
+  "stills": {
+    "pile": {
+      "model": "kling-image-v4_0",
+      "from": "production/photos/cutting.webp",
+      "prompt": "Edit of image 1: same camera, lens, lighting and red seamless backdrop. The mango cut into skin-on cubes resting in one neat low pile on the red floor, soft contact shadow. Photoreal. No hands, people, text, knife or props.",
+      "saved": "production/photos/pile.png"
+    }
+  },
+  "clips": {
+    "A1": {"first": "crate close-up (crop of crate.webp)", "tail": "crate.webp", "seconds": 5,
+           "prompt": "One smooth continuous camera pull-back from an extreme close-up of the crate's slotted front wall to the whole empty crate on cream. Steady speed, no shake; the crate never moves or changes shape."},
+    "A2": {"first": "crate.webp", "tail": "crate heaped with mangoes (composite of crate.webp + mango.webp)", "seconds": 5,
+           "prompt": "Locked-off camera. Whole raw green mangoes fall into the empty crate one after another with real weight and gravity, bounce and settle until the crate is heaped full."},
+    "B1": {"first": "four floating mangoes (from mango.webp)", "seconds": 5,
+           "prompt": "Locked-off camera, red backdrop. A thin silver blade streak slices through the four mangoes; each splits into skin-on cubes that burst apart and begin to fall."},
+    "B2": {"first": "cutting.webp", "tail": "pile.png", "seconds": 5,
+           "prompt": "Locked-off camera, red backdrop. The splitting mango falls apart; the cubes drop, bounce and come to rest in one neat pile."},
+    "B3": {"first": "pile.png", "seconds": 5,
+           "prompt": "Locked-off camera, red backdrop. Chilli powder, then salt crystals and mustard seeds sprinkle over the cube pile, then a thin stream of oil drizzles over it."},
+    "C1": {"first": "jar-empty.webp (aligned, graded)", "tail": "jar-full.webp with its gold lid", "seconds": 10,
+           "prompt": "Locked-off camera, red backdrop, jar keeps its shape. Thick oily red mango pickle pours in and fills the jar from the bottom up; a gold lid lowers and twists shut."}
+  },
+  "rules": "Every prompt also says: photoreal studio footage, real gravity at real-time speed, no hands, no people, no text, no other props."
+}
