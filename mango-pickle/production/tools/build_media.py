@@ -266,32 +266,24 @@ def _hsv(a: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return h % 1.0, d / (mx + 1e-6), mx / 255.0
 
 
-def backdrop_plate(src: Path, small_w: int = 192) -> tuple[np.ndarray, list[float]]:
-    """Per-pixel backdrop colour of a locked-off clip at low resolution, plus a
-    per-frame exposure factor. Pixels never seen as backdrop (under the product)
-    are filled smoothly from around them."""
-    info = probe(src)
-    w, h = info["w"], info["h"]
+def _small(f: np.ndarray, small_w: int) -> np.ndarray:
+    h, w = f.shape[:2]
     sh = max(2, round(h * small_w / w))
-    stack = [np.asarray(Image.fromarray(np.clip(f, 0, 255).astype(np.uint8)).resize((small_w, sh), Image.BILINEAR),
-                        np.float32) for f in read_frames(src, w, h)]
-    ref = modal_color(np.concatenate([border_pixels(sm) for sm in stack[::4]]))
-    masks = []
-    for sm in stack:
-        m = backdrop_like(sm, ref) > 0.85
-        # keep clear of the product edge so contact shadows are not measured as
-        # backdrop; isolated specks (salt, seeds) are left to the median
-        m &= _blur((~m).astype(np.float32), small_w / 120) < 0.12
-        masks.append(m)
-    st = np.stack(stack)
-    ms = np.stack(masks)
-    vals = np.where(ms[..., None], st, np.nan)
-    with np.errstate(all="ignore"):
-        plate = np.nanmedian(vals, axis=0)
-    seen = ~np.isnan(plate[..., 0])
-    plate = np.nan_to_num(plate)
-    # normalised convolution fills the unseen area, then a light overall smoothing
-    known = seen.copy()
+    return np.asarray(Image.fromarray(np.clip(f, 0, 255).astype(np.uint8)).resize((small_w, sh), Image.BILINEAR),
+                      np.float32)
+
+
+def frame_plate(sm: np.ndarray, ref: np.ndarray) -> np.ndarray | None:
+    """Backdrop colour of one low-res frame: measured where the frame reads as
+    backdrop (clear of the product, so contact shadows are not measured), filled
+    smoothly underneath the product."""
+    small_w = sm.shape[1]
+    m = backdrop_like(sm, ref) > 0.85
+    m &= _blur((~m).astype(np.float32), small_w / 120) < 0.12
+    if m.mean() < 0.05:
+        return None
+    plate = np.where(m[..., None], sm, 0.0).astype(np.float32)
+    known = m.copy()
     sig = small_w / 16
     while not known.all():
         num = _blur(plate * known[..., None], sig)
@@ -300,40 +292,42 @@ def backdrop_plate(src: Path, small_w: int = 192) -> tuple[np.ndarray, list[floa
         plate[ok] = (num / np.maximum(den, 1e-6))[ok]
         known |= ok
         sig *= 1.6
-    plate = _blur(plate, small_w / 90)
-    # per-frame exposure relative to the plate (Kling clips drift slightly)
-    expo = []
-    Lp = luma(plate) + 1.0
-    for sm, m in zip(stack, masks):
-        expo.append(float(np.median((luma(sm) + 1.0)[m] / Lp[m])) if m.sum() > 200 else 1.0)
-    # smooth the exposure track so it cannot flicker
-    e = np.array(expo, np.float32)
-    k = _gauss1d(3.0); r = len(k) // 2
-    e = np.convolve(np.pad(e, r, mode="edge"), k, mode="valid")
-    print(f"    plate: {seen.mean():.0%} measured, exposure {e.min():.3f}-{e.max():.3f}")
-    return plate, e.tolist()
+    return _blur(plate, small_w / 60)
 
 
-def flatten_clip(src: Path, dst: Path, target_hex: str) -> None:
-    """Divide a clip by its backdrop plate so the backdrop is exactly the page
-    colour everywhere; the product keeps its colours (luminance gain only) and
-    shadows keep their depth."""
+def flatten_clip(src: Path, dst: Path, target_hex: str, small_w: int = 192) -> None:
+    """Make a clip's backdrop exactly the page colour everywhere, following the
+    light across a studio sweep (darker wall, brighter floor) and over time.
+    Backdrop pixels become the page colour shaded by their brightness against
+    the local backdrop (so shadows keep their depth); everything else keeps its
+    own colour with a gentler share of the same brightness correction."""
     target = hex_rgb(target_hex)
-    plate, expo = backdrop_plate(src)
     info = probe(src)
     w, h = info["w"], info["h"]
-    field = np.stack([np.asarray(Image.fromarray(plate[..., c]).resize((w, h), Image.BILINEAR), np.float32)
-                      for c in range(3)], -1)
-    Lf = luma(field) + 1.0
-    gain_l = ((luma(target) + 1.0) / Lf)[..., None]
+    smalls = [_small(f, small_w) for f in read_frames(src, w, h)]
+    ref = modal_color(np.concatenate([border_pixels(sm) for sm in smalls[::4]]))
+    plates, prev = [], None
+    for sm in smalls:
+        p = frame_plate(sm, ref)
+        p = prev if p is None else p if prev is None else prev * 0.5 + p * 0.5
+        plates.append(p)
+        prev = p
+    first = next(p for p in plates if p is not None)
+    plates = [first if p is None else p for p in plates]
+    Lt = luma(target) + 1.0
     writer = VideoWriter(dst, w, h, info["fps"])
     for i, f in enumerate(read_frames(src, w, h)):
-        e = expo[min(i, len(expo) - 1)]
-        wb = backdrop_like(f, field)[..., None]
-        # backdrop: page colour shaded by its brightness vs the plate (keeps shadows);
-        # product: its own colours, with the same local brightness correction
-        shade = np.clip((luma(f) + 1.0) / Lf / e, 0.25, 1.6)[..., None]
-        writer.write(wb * target[None, None, :] * shade + (1.0 - wb) * f * gain_l / e)
+        field = np.stack([np.asarray(Image.fromarray(plates[i][..., c]).resize((w, h), Image.BILINEAR), np.float32)
+                          for c in range(3)], -1)
+        Lf = luma(field) + 1.0
+        L = luma(f) + 1.0
+        # strict match against the local backdrop colour (brightness normalised)
+        d = np.linalg.norm(f / L[..., None] - field / Lf[..., None], axis=-1) * Lf
+        ratio = L / Lf
+        wb = (smoothstep(26.0, 12.0, d) * smoothstep(0.25, 0.4, ratio) * smoothstep(1.8, 1.45, ratio))[..., None]
+        shade = np.clip(ratio, 0.25, 1.45)[..., None]
+        gain = np.clip(np.sqrt(Lt / Lf), 0.85, 1.15)[..., None]   # gentle on the product
+        writer.write(wb * target[None, None, :] * shade + (1.0 - wb) * f * gain)
     writer.close()
 
 

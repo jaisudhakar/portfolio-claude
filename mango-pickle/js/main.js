@@ -162,11 +162,13 @@
     const still = intro.kind === "still";
     // A single fruit photo (with a body) is laid out differently from a crate.
     const single = still && !!v.body;
+    // A crate (photo or video) keeps the top of the screen free for the title.
+    const crate = !single;
     intro.tCover = coverBox(v, W, H);
     // A single fruit sits a little smaller, leaving the title room to read.
     // An empty crate photo keeps the top of the screen free for the title,
     // which stands mostly above its rim.
-    const fitSafe = still && !single
+    const fitSafe = crate
       ? { left: safe.left, top: safe.top + safe.height * 0.3, width: safe.width, height: safe.height * 0.7 }
       : safe;
     intro.tFit = fitBox(v, fitSafe, { fill: single ? 0.8 : 0.94, maxScale: intro.tCover.s * 1.35 });
@@ -196,7 +198,10 @@
     intro.title.style.fontSize = fs + "px";
     let boxH = intro.title.offsetHeight;
     // Upper half must clear the nav bar.
-    const above = still && !single ? (v.pile ? 0.6 : 0.68) : 0.5;   // share of the title above the line
+    // Share of the title box above the fruit line: the box carries space above
+    // and below the letters, so about 0.62 leaves the lower half of each letter
+    // behind the fruit.
+    const above = crate ? (still ? (v.pile ? 0.6 : 0.68) : 0.62) : 0.5;
     if (fruitY - boxH * above < navBottom) {
       fs *= Math.max(0.3, (fruitY - navBottom) / (boxH * above));
       intro.title.style.fontSize = fs + "px";
