@@ -466,8 +466,10 @@
     el: $(".process"),
     stage: $(".process .pin-stage"),
     copy: $(".process-copy"),
+    wrap: $(".steps-wrap"),
     safeEl: $('[data-safe="process"]'),
     steps: $$(".process .step"),
+    caps: $$(".process .cap"),
     line: $(".steps-line"),
     marks: [0, 0.36, 0.68],
     active: -1,
@@ -481,21 +483,11 @@
 
   function layoutStepsLine() {
     const icons = process.steps.map((s) => $(".step-icon", s));
-    const a = rel(icons[0], process.copy), b = rel(icons[icons.length - 1], process.copy);
-    const horiz = STACKED.matches;
+    const a = rel(icons[0], process.wrap), b = rel(icons[icons.length - 1], process.wrap);
     const L = process.line.style;
-    process.line.classList.toggle("is-h", horiz);
-    if (horiz) {
-      L.left = a.left + a.width / 2 + "px";
-      L.top = a.top + a.height / 2 - 1 + "px";
-      L.width = b.left + b.width / 2 - (a.left + a.width / 2) + "px";
-      L.height = "2px";
-    } else {
-      L.left = a.left + a.width / 2 - 1 + "px";
-      L.top = a.top + a.height / 2 + "px";
-      L.height = b.top + b.height / 2 - (a.top + a.height / 2) + "px";
-      L.width = "2px";
-    }
+    L.left = a.left + a.width / 2 + "px";
+    L.top = a.top + a.height / 2 - 1 + "px";
+    L.width = b.left + b.width / 2 - (a.left + a.width / 2) + "px";
   }
 
   function updateProcess(p) {
@@ -516,6 +508,11 @@
         s.classList.toggle("is-now", i === active);
         if (i === active) s.setAttribute("aria-current", "step");
         else s.removeAttribute("aria-current");
+      });
+      process.caps.forEach((c, i) => {
+        c.classList.toggle("is-now", i === active);
+        if (i === active) c.removeAttribute("aria-hidden");
+        else c.setAttribute("aria-hidden", "true");
       });
     }
     process.seq.setProgress(p);
@@ -621,6 +618,15 @@
   function layoutAll() {
     layoutIntro();
     layoutStepsLine();
+    // Stacked screens: the pinned jar takes what the order block leaves free,
+    // so the block never slides under it.
+    if (STACKED.matches && !reduced) {
+      const free = window.innerHeight - form.offsetHeight;
+      shop.stage.style.height = Math.max(220, Math.min(window.innerHeight * 0.56, free)) + "px";
+      shop.stage.style.minHeight = "0";
+    } else {
+      shop.stage.style.height = shop.stage.style.minHeight = "";
+    }
     process.seq.resize();
     shop.seq.resize();
     layoutMango();
@@ -647,7 +653,14 @@
     skipIntro();
     let y = 0;
     if (id === "shop") y = pinEndY(shop.el);
-    else if (id !== "top") {
+    else if (id === "process" && a.dataset.step) {
+      // Footer links land on their own step, just past where it starts.
+      const top = process.el.getBoundingClientRect().top + window.scrollY;
+      const dist = Math.max(0, process.el.offsetHeight - window.innerHeight);
+      const m = process.marks, k = Number(a.dataset.step);
+      const at = k < m.length - 1 ? (m[k] + m[k + 1]) / 2 : (m[k] + 1) / 2;
+      y = top + dist * (reduced ? 0 : at);
+    } else if (id !== "top") {
       const el = document.getElementById(id);
       if (!el) return;
       y = el.getBoundingClientRect().top + window.scrollY;

@@ -47,18 +47,24 @@ Building a scene's footage with `build_media.py` replaces its still.
   last frame hides the title's lower half behind the fruit.
 - **How it's made (red, pinned).** Clips B1+B2+B3 become one WebP frame
   sequence drawn on a canvas. The frame shown is a pure function of scroll
-  position. The step indicator (mango, knife, chilli) fills along with it.
-- **Product and order (red, pinned).** A looping clip of the hanging mango (D1)
-  sits beside a scrubbed jar sequence (C1 fill + C2 lid). Next to them: size
-  cards, quantity stepper and Order now. The order button opens a summary sheet
-  with a pre-filled order email.
+  position. The footage fills the stage. On the left, a small step indicator
+  (mango, knife and chilli icons joined by a line that fills as you scroll)
+  shows one caption at a time, with a one-line description.
+- **Product and order (red, pinned).** The order block is on the left: a
+  two-line headline, size cards, a quantity stepper and Order now. The scrubbed
+  jar sequence (C1 fill + C2 lid) is in the middle, and the hanging mango (D1)
+  is on the right. The order button opens a summary sheet with a pre-filled
+  order email.
+- **Footer (cream).** Logo, one line and Order now on the left; Shop, Process
+  and Contact link columns on the right. Each Process link lands on its step.
 - **Fit, not crop.** Every backdrop is graded to exactly the page colour, so a
   frame can be scaled and placed anywhere without its edges showing. For each
   scene the manifest stores the product's bounding box. The page fits that box
   inside a "safe" area kept clear of all text, at every screen size.
 - **Phones (portrait).** The product sits large at the top and captions go below.
-  In the shop, the jar stays pinned in the top half while the order block
-  scrolls up beneath it.
+  In the shop, the jar stays pinned at the top while the order block scrolls up
+  beneath it. The jar gets whatever height the order block leaves free, so the
+  two never overlap.
 - **Reduced motion.** No scroll lock, no pinning, no smooth scroll. The finished
   states are shown instead: settled crate with title, last process frame,
   sealed jar.
