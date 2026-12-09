@@ -21,21 +21,36 @@ Preview locally:
 cd mango-pickle && python3 -m http.server 8765
 ```
 
-Until the footage exists, every scene shows a dashed **Footage pending** plate
-where the product will sit, so layout and copy can be reviewed now.
+Any scene without footage or a photo shows a dashed **Footage pending** plate
+where the product will sit.
 
-**Real photo stand-ins.** A real photo of a raw mango
-(`production/photos/mango.webp`) already fills two scenes:
+**Real photos stand in for the footage.** Every scene currently uses the real
+photos in `production/photos/`:
 
-- the intro, where "Mango *Pickle*" rises from behind the fruit; and
-- the hanging mango in the product scene, which hangs from its stem tip and
-  sways gently.
+| Scene | Photo | What the page does with it |
+| --- | --- | --- |
+| Intro | `crate.webp`, `mango.webp` | A slow pull-back from a close-up of the crate's slotted front to the whole crate. Then 25 cut-outs of the mango (leaf removed) drop in under real gravity, bounce once and settle into a heap, and "Mango *Pickle*" rises from behind the fruit |
+| How it's made: Picked green | `mango.webp` | Four raw mangoes hanging in the air |
+| How it's made: Cut fresh | `cutting.webp` | The mango splitting into cubes mid-air |
+| How it's made: Spiced and oiled | `jar-full.webp` | A close crop of the finished pickle, dissolved into red |
+| Product: jar | `jar-empty.webp`, `jar-full.webp` | The empty jar fills from the base up as you scroll, then the gold lid drops on |
+| Product: hanging mango | `mango.webp` | Hangs from its stem tip and sways gently |
 
-Rebuild them with `python3 production/tools/photo_stills.py`. It grades the
-backdrop to the page cream, cuts the mango out (dropping the shadow under it),
-and turns the cut-out so it hangs straight from its stem. It then writes
-`media/still/` and marks those scenes `"kind": "still"` in the manifest.
-Building a scene's footage with `build_media.py` replaces its still.
+The steps crossfade at each step mark. Every effect is a pure function of
+scroll position, so scrolling back reverses it.
+
+Rebuild them with `python3 production/tools/photo_stills.py`. It does four
+things:
+
+- grades each backdrop to exactly the page cream or red;
+- cuts out the crate (and its front wall, laid over the heap of mangoes), the
+  mango (with and without its leaf) and the gold lid;
+- lays out the heap of mangoes in the crate (positions, turns, drop order);
+- scales the empty jar to line up with the filled one;
+- writes `media/still/` and marks those scenes `"kind": "still"` or
+  `"stills"` in the manifest.
+
+Building a scene's footage with `build_media.py` replaces its photos.
 
 ## How the page works
 

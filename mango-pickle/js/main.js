@@ -117,6 +117,9 @@
     still: $(".intro-still"),
     media: null,      // the element showing the footage: video, or photo still
     matte: $(".intro-matte"),
+    pile: $(".intro-pile"),     // raw mangoes dropping into the crate (canvas)
+    front: $(".intro-front"),   // the crate's front wall, laid over the mangoes
+    fruit: null,                // the mango sprite
     title: $(".intro-title"),
     inner: $(".intro-title-inner"),
     safeEl: $(".intro-safe"),
@@ -157,31 +160,50 @@
     }
 
     const still = intro.kind === "still";
+    // A single fruit photo (with a body) is laid out differently from a crate.
+    const single = still && !!v.body;
     intro.tCover = coverBox(v, W, H);
     // A single fruit sits a little smaller, leaving the title room to read.
-    intro.tFit = fitBox(v, safe, { fill: still ? 0.8 : 0.94, maxScale: intro.tCover.s * 1.35 });
+    // An empty crate photo keeps the top of the screen free for the title,
+    // which stands mostly above its rim.
+    const fitSafe = still && !single
+      ? { left: safe.left, top: safe.top + safe.height * 0.3, width: safe.width, height: safe.height * 0.7 }
+      : safe;
+    intro.tFit = fitBox(v, fitSafe, { fill: single ? 0.8 : 0.94, maxScale: intro.tCover.s * 1.35 });
+    if (still && !single) {
+      // The opening close-up of a crate photo: well inside the frame, centred on
+      // its slotted front wall, so the pull-back starts on the plastic.
+      const f = v.focus || [(v.bbox[0] + v.bbox[2]) / 2, (v.bbox[1] + v.bbox[3]) / 2];
+      const cs = intro.tCover.s * 1.9;
+      intro.tCover = { s: cs, x: W / 2 - f[0] * v.w * cs, y: H / 2 - f[1] * v.h * cs };
+    }
     const { s, x, y } = intro.tFit;
     const crateL = x + v.bbox[0] * v.w * s, crateR = x + v.bbox[2] * v.w * s;
     const crateB = y + v.bbox[3] * v.h * s;
-    const fruitY = y + v.fruitTop * v.h * s;
     const rimY = y + (v.rimY ?? v.fruitTop) * v.h * s;
+    // Behind a crate photo the title stands on the rim, or on the top of the
+    // heap of mangoes once they have dropped in.
+    const fruitY = still && !single && v.pile ? Math.min(rimY, y + v.pile.top * v.h * s)
+      : y + v.fruitTop * v.h * s;
     // A single fruit: the title can hide behind the fruit body only.
-    const bodyL = still && v.body ? x + v.body[0] * v.w * s : crateL;
-    const bodyR = still && v.body ? x + v.body[1] * v.w * s : crateR;
-    const bodyB = still && v.fruitBottom ? y + v.fruitBottom * v.h * s : crateB;
+    const bodyL = single ? x + v.body[0] * v.w * s : crateL;
+    const bodyR = single ? x + v.body[1] * v.w * s : crateR;
+    const bodyB = single && v.fruitBottom ? y + v.fruitBottom * v.h * s : crateB;
 
     // Title width tracks the crate; never wider than the screen. Behind a
     // single fruit it runs wider, so most letters clear the fruit.
-    let fs = (100 * Math.min(W * (still ? 0.92 : 0.94), (crateR - crateL) * (still ? 1.75 : 1.04))) / natW;
+    let fs = (100 * Math.min(W * (single ? 0.92 : 0.94), (crateR - crateL) * (single ? 1.75 : 1.04))) / natW;
     intro.title.style.fontSize = fs + "px";
     let boxH = intro.title.offsetHeight;
     // Upper half must clear the nav bar.
-    if (fruitY - boxH / 2 < navBottom) {
-      fs *= Math.max(0.3, (fruitY - navBottom) / (boxH / 2));
+    const above = still && !single ? (v.pile ? 0.6 : 0.68) : 0.5;   // share of the title above the line
+    if (fruitY - boxH * above < navBottom) {
+      fs *= Math.max(0.3, (fruitY - navBottom) / (boxH * above));
       intro.title.style.fontSize = fs + "px";
       boxH = intro.title.offsetHeight;
     }
-    const top = fruitY - boxH / 2;
+    // Behind an empty crate most of each letter stands clear of the rim (68%).
+    const top = fruitY - boxH * above;
     intro.title.style.top = top + "px";
 
     // Hide the title wherever it would show below the crate: inside the crate's
@@ -189,7 +211,7 @@
     // floor; outside it the title is cut at the crate rim. With a single fruit
     // the title is cut at its own resting baseline, so it rises out of nowhere
     // but the fruit.
-    const Ly = still ? boxH * 1.2 : rimY - top, By = bodyB - top;   // 1.2: room for the g's tail
+    const Ly = single ? boxH * 1.2 : rimY - top, By = bodyB - top;   // 1.2: room for the g's tail
     intro.title.style.clipPath =
       `polygon(-10% -80%, 110% -80%, 110% ${Ly}px, ${bodyR}px ${Ly}px, ${bodyR}px ${By}px, ${bodyL}px ${By}px, ${bodyL}px ${Ly}px, -10% ${Ly}px)`;
     if (intro.state !== "done") intro.inner.style.setProperty("--rise", boxH * 0.74 + "px");
@@ -203,7 +225,9 @@
     const v = intro.v, a = intro.tCover, b = intro.tFit;
     if (!v || !a || !b) return null;
     let k = 1;
-    if (intro.state === "playing" && intro.video.duration) {
+    if (intro.state === "playing" && intro.kind === "still") {
+      k = smooth(clamp(intro.pull || 0));
+    } else if (intro.state === "playing" && intro.video.duration) {
       const t = intro.video.currentTime / intro.video.duration;
       k = smooth(clamp((t - v.coverUntil) / (v.blend || 0.12)));
     }
@@ -217,6 +241,13 @@
     if (!r) return;
     applyTransform(intro.media, intro.v, r.t);
     intro.media.classList.toggle("feather", r.k > 0.02);
+    if (intro.v.pile) {
+      // The canvas reaches one photo-height above the photo, so the mangoes
+      // fall in from off-screen.
+      const v = intro.v;
+      applyTransform(intro.pile, { w: v.w, h: v.h * 2 }, { s: r.t.s, x: r.t.x, y: r.t.y - v.h * r.t.s });
+      applyTransform(intro.front, intro.v, r.t);
+    }
   }
   function introLoop() {
     drawIntroFrame();
@@ -241,6 +272,14 @@
       intro.media = intro.still;
       intro.still.src = v.poster;
       intro.still.hidden = false;
+      if (v.pile) {
+        intro.pile.width = v.w;
+        intro.pile.height = v.h * 2;
+        intro.pile.hidden = intro.front.hidden = false;
+        intro.front.src = v.pile.front;
+        intro.fruit = new Image();
+        intro.fruit.src = v.pile.fruit.src;
+      }
       intro.video.hidden = true;
       intro.video.removeAttribute("preload");
       initIntroStill();
@@ -282,9 +321,60 @@
     introLoop();
   }
 
+  /* Raw mangoes dropping into the crate. Each one falls under real gravity
+   * (photo pixels: the crate is ~50 cm across, about 1,050 px), turns as it
+   * falls, lands, bounces once and settles. t = seconds since the first drop;
+   * Infinity draws the settled heap. */
+  const G = 20000;                       // 9.8 m/s² in photo pixels
+  function pileDone(P) {
+    let end = 0;
+    for (const it of P.items) end = Math.max(end, it.delay + Math.sqrt((2 * (it.y + 700)) / G) * 1.5);
+    return end + 0.15;
+  }
+  function drawPile(t) {
+    const v = intro.v, P = v && v.pile, img = intro.fruit;
+    if (!P || !img || !img.complete || !img.naturalWidth) return;
+    const ctx = intro.pile.getContext("2d");
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, v.w, v.h * 2);
+    ctx.setTransform(1, 0, 0, 1, 0, v.h);      // photo coordinates
+    ctx.shadowColor = "rgba(40, 25, 5, 0.38)";
+    ctx.shadowBlur = 20;
+    ctx.shadowOffsetY = 9;
+    const fw = P.fruit.w, fh = P.fruit.h;
+    for (const it of P.items) {
+      const lt = t - it.delay;
+      if (lt < 0) continue;
+      const y0 = -700, D = it.y - y0;
+      const tf = Math.sqrt((2 * D) / G);          // time to land
+      let y = it.y, rot = it.rot;
+      if (lt < tf) {
+        y = y0 + 0.5 * G * lt * lt;
+        rot = it.rot + it.spin * (1 - lt / tf);
+      } else {
+        const vb = G * tf * 0.22, tb = lt - tf;     // one small bounce
+        const up = vb * tb - 0.5 * G * tb * tb;
+        if (up > 0) y = it.y - up;
+        rot = it.rot + 5 * Math.exp(-tb * 7) * Math.sin(tb * 22);
+      }
+      ctx.save();
+      ctx.translate(it.x, y);
+      ctx.rotate((rot * Math.PI) / 180);
+      const w = fw * it.s, h = fh * it.s;
+      ctx.drawImage(img, -w / 2, -h / 2, w, h);
+      ctx.restore();
+    }
+  }
+  function settlePile() {
+    if (!intro.v || !intro.v.pile || !intro.fruit) return;
+    const go = () => drawPile(Infinity);
+    if (intro.fruit.complete) go(); else intro.fruit.addEventListener("load", go, { once: true });
+  }
+
   function initIntroStill() {
     if (reduced) {
       intro.state = "done";
+      settlePile();
       layoutIntro();
       intro.matte.classList.add("on");
       finishIntro(true);
@@ -298,8 +388,36 @@
     layoutIntro();
     const ready = (img) => (img.decode ? img.decode().catch(() => {}) : Promise.resolve());
     const timeout = new Promise((r) => setTimeout(r, 2500));
-    Promise.race([Promise.all([ready(intro.still), ready(intro.matte)]), timeout])
-      .then(() => setTimeout(endReel, 450));
+    const single = !!(intro.v && intro.v.body);
+    intro.pull = single ? 1 : 0;
+    drawIntroFrame();
+    const imgs = [intro.still, intro.matte].concat(intro.v.pile ? [intro.front, intro.fruit] : []);
+    Promise.race([Promise.all(imgs.map(ready)), timeout]).then(() => {
+      if (single) { setTimeout(endReel, 450); return; }
+      // One smooth pull-back from the close-up to the whole crate, then the title.
+      const dur = 2100, t0 = performance.now() + 250;
+      const step = (now) => {
+        if (intro.state !== "playing") return;
+        intro.pull = clamp((now - t0) / dur);
+        drawIntroFrame();
+        if (intro.pull < 1) intro.raf = requestAnimationFrame(step);
+        else if (intro.v.pile) dropMangoes();
+        else setTimeout(endReel, 200);
+      };
+      intro.raf = requestAnimationFrame(step);
+    });
+  }
+
+  function dropMangoes() {
+    const end = pileDone(intro.v.pile), t0 = performance.now() + 120;
+    const tick = (now) => {
+      if (intro.state !== "playing") return;
+      const t = (now - t0) / 1000;
+      drawPile(t);
+      if (t < end) intro.raf = requestAnimationFrame(tick);
+      else setTimeout(endReel, 120);
+    };
+    intro.raf = requestAnimationFrame(tick);
   }
 
   // Footage has settled: lift the title from behind the crate.
@@ -341,7 +459,9 @@
     intro.video.pause();
     intro.state = "rising";
     cancelAnimationFrame(intro.raf);
+    intro.pull = 1;
     drawIntroFrame();
+    settlePile();
     intro.matte.classList.add("on");
     finishIntro(true);
   }
@@ -364,6 +484,7 @@
     }
     setScene(scene) {
       this.scene = scene && scene.ready ? scene : null;
+      this.stills = !!(this.scene && this.scene.kind === "stills");
       if (this.plate) this.plate.hidden = !!this.scene;
     }
     resize() {
@@ -392,6 +513,17 @@
     load() {
       if (!this.scene || this.loading) return;
       this.loading = true;
+      if (this.stills) {
+        // A few real photos, shown by scroll position (crossfade or fill).
+        this.frames = this.scene.layers.map(() => null);
+        this.scene.layers.forEach((layer, i) => {
+          const img = new Image();
+          img.decoding = "async";
+          img.onload = () => { this.frames[i] = img; this.dirty = true; this.render(); };
+          img.src = layer.src;
+        });
+        return;
+      }
       const N = this.scene.count, size = this.pickSize();
       this.frames = new Array(N).fill(null);
       // Coarse-to-fine order: scrubbing works early, detail fills in.
@@ -431,11 +563,13 @@
     }
     setProgress(p) {
       if (p === this.p && !this.dirty) return;
+      if (this.stills) this.dirty = true;
       this.p = p;
       this.render();
     }
     render() {
       if (!this.scene || !this.t) return;
+      if (this.stills) return this.renderStills();
       const i = this.nearest(this.target());
       if (i < 0 || (i === this.drawn && !this.dirty)) return;
       this.drawn = i;
@@ -445,7 +579,11 @@
       ctx.fillStyle = this.bg;
       ctx.fillRect(0, 0, W, H);
       ctx.drawImage(this.frames[i], x, y, w, h);
-      // Feather the frame edges into the page colour.
+      this.feather(x, y, w, h);
+    }
+    // Feather the frame edges into the page colour.
+    feather(x, y, w, h) {
+      const ctx = this.ctx;
       const f = Math.min(w, h) * 0.06;
       const band = (x0, y0, x1, y1, rx, ry, rw, rh) => {
         const g = ctx.createLinearGradient(x0, y0, x1, y1);
@@ -458,6 +596,76 @@
       band(x + w, 0, x + w - f, 0, x + w - f, y - 1, f + 1, h + 2);
       band(0, y, 0, y + f, x - 1, y - 1, w + 2, f + 1);
       band(0, y + h, 0, y + h - f, x - 1, y + h - f, w + 2, f + 1);
+    }
+    renderStills() {
+      this.dirty = false;
+      const ctx = this.ctx, W = this.canvas.clientWidth, H = this.canvas.clientHeight;
+      const { s, x, y } = this.t, w = this.scene.w * s, h = this.scene.h * s;
+      ctx.fillStyle = this.bg;
+      ctx.fillRect(0, 0, W, H);
+      if (this.scene.mode === "fill") this.drawFill(x, y, w, h);
+      else this.drawSteps(x, y, w, h);
+      this.feather(x, y, w, h);
+    }
+    // One photo per step, dissolving into the next around each step mark, each
+    // easing in a little closer while it is on screen.
+    drawSteps(x, y, w, h) {
+      const ctx = this.ctx, L = this.frames, p = this.p;
+      const m = this.scene.steps || L.map((_, i) => i / L.length), hw = 0.05;
+      let base = 0, mix = 0;
+      for (let i = 1; i < L.length; i++) {
+        const t = smooth(clamp((p - (m[i] - hw)) / (2 * hw)));
+        if (t >= 1) base = i;
+        else { mix = t; break; }
+      }
+      const draw = (i, alpha) => {
+        const img = L[i];
+        if (!img || alpha <= 0) return;
+        const a = m[i], b = i + 1 < m.length ? m[i + 1] : 1;
+        const z = 1 + 0.04 * clamp((p - a + hw) / (b - a + 2 * hw));
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(img, x - (w * z - w) / 2, y - (h * z - h) / 2, w * z, h * z);
+        ctx.globalAlpha = 1;
+      };
+      draw(base, 1);
+      if (mix > 0) draw(base + 1, mix);
+    }
+    // The empty jar fills from the base up, then the gold lid drops on.
+    drawFill(x, y, w, h) {
+      const ctx = this.ctx, sc = this.scene, p = this.p;
+      const [empty, full, lid] = this.frames;
+      const f = smooth(clamp((p - 0.04) / 0.74)), k = smooth(clamp((p - 0.8) / 0.18));
+      if (empty) ctx.drawImage(empty, x, y, w, h);
+      if (full && f > 0) {
+        const ly = lerp(sc.fillFrom, sc.fillTo, f) * h, fe = (sc.feather || 0.05) * h;
+        // Solid below the fill line...
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x - 1, y + ly, w + 2, h - ly + 1);
+        ctx.clip();
+        ctx.drawImage(full, x, y, w, h);
+        ctx.restore();
+        // ...and a soft edge above it.
+        const d = dpr(), o = this.band || (this.band = document.createElement("canvas"));
+        o.width = Math.max(1, Math.ceil(w * d));
+        o.height = Math.max(1, Math.ceil(fe * d));
+        const oc = o.getContext("2d");
+        oc.setTransform(d, 0, 0, d, 0, 0);
+        oc.globalCompositeOperation = "source-over";
+        oc.drawImage(full, 0, -(ly - fe), w, h);
+        oc.globalCompositeOperation = "destination-in";
+        const g = oc.createLinearGradient(0, 0, 0, fe);
+        g.addColorStop(0, "rgba(0,0,0,0)");
+        g.addColorStop(1, "rgba(0,0,0,1)");
+        oc.fillStyle = g;
+        oc.fillRect(0, 0, w, fe);
+        ctx.drawImage(o, x, y + ly - fe, w, fe);
+      }
+      if (lid && k > 0) {
+        ctx.globalAlpha = clamp(k * 2.5);
+        ctx.drawImage(lid, x, y - (1 - k) * (sc.lidDrop || 0.09) * h, w, h);
+        ctx.globalAlpha = 1;
+      }
     }
   }
 
@@ -549,7 +757,8 @@
     if (shop.mango.kind === "still") {
       // Hang the photo by its stem tip from the top edge of the screen.
       const m = shop.mango, W = shop.hang.clientWidth, H = shop.hang.clientHeight;
-      const s = Math.min((W * 0.9) / m.w, (H * 0.46) / m.h);
+      // Large, as in the reel: the fruit fills most of its column.
+      const s = Math.min((W * 0.94) / m.w, (H * 0.6) / m.h);
       const px = m.pivot[0] * m.w * s, py = m.pivot[1] * m.h * s;
       Object.assign(shop.swing.style, { left: W / 2 - (m.w * s) / 2 + px + "px", top: "-2px" });
       Object.assign(shop.img.style, { width: m.w * s + "px", height: m.h * s + "px", left: -px + "px", top: -py + "px" });
