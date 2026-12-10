@@ -127,10 +127,8 @@ em { font-style: italic; }
 .nav.is-hidden { transform: translateY(calc(-100% - 2px)); }
 
 .nav-logo { justify-self: start; display: grid; place-items: center; width: 40px; height: 40px; margin-left: -6px; }
-.nav-logo svg { width: 34px; height: 34px; }
-.body, .leaf { fill: currentColor; }
-.stem { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-.vein { fill: none; stroke: var(--bg, var(--cream)); stroke-width: .9; stroke-linecap: round; opacity: .9; }
+.nav-logo .logo-img { width: 34px; height: 34px; }
+.logo-img { display: block; object-fit: contain; filter: drop-shadow(0 1px 1.5px rgba(40, 20, 5, .22)); }
 
 .nav-links { display: flex; gap: clamp(14px, 2.6vw, 40px); }
 .nav-links a {
@@ -148,7 +146,7 @@ em { font-style: italic; }
 @media (max-width: 480px) {
   :root { --nav-h: 58px; --gut: 16px; }
   .nav { gap: 8px; }
-  .nav-logo svg { width: 30px; height: 30px; }
+  .nav-logo .logo-img { width: 30px; height: 30px; }
   .nav-links { gap: 14px; }
   .nav-links a { font-size: 13px; }
   .nav-cta { height: 36px; padding: 0 14px; font-size: 12px; }
@@ -472,7 +470,7 @@ canvas.scrub { position: absolute; inset: 0; width: 100%; height: 100%; }
   gap: clamp(40px, 6vw, 96px); align-items: start;
 }
 .foot-brand { display: grid; justify-items: start; gap: 18px; }
-.foot-logo { width: 48px; height: 48px; --bg: var(--cream); }
+.foot-logo { width: 44px; height: 44px; }
 .foot-line { font-size: clamp(15px, 1.2vw, 17px); line-height: 1.5; font-weight: 500; }
 .foot-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(20px, 3vw, 48px); }
 .foot-cols .eyebrow { opacity: .7; margin-bottom: 14px; }

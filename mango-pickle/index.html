@@ -10,7 +10,8 @@
 <link rel="preload" href="fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%23A8161A' d='M20.6 12.2c7.6-.6 13.3 5.2 12.7 12.6-.6 7.3-7.4 11.6-14.4 10.4-6.6-1.1-10.8-6.6-9.9-12.8.8-5.6 5.4-9.8 11.6-10.2z'/%3E%3Cpath fill='%23A8161A' d='M21.3 9.6c2.6-4.5 8.2-6.2 12.6-4.4-2 4.5-7.6 6.6-12.6 4.4z'/%3E%3Cpath d='M20.4 12.6c.1-2.3.6-4.6 1.6-6.6' stroke='%23A8161A' stroke-width='1.8' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="media/favicon.png">
+<link rel="apple-touch-icon" href="media/apple-touch-icon.png">
 <script>
   // Flags read by CSS before first paint.
   document.documentElement.classList.add("js");
@@ -24,12 +25,7 @@
 <!-- ============================================================ NAV -->
 <header class="nav" data-theme="cream">
   <a class="nav-logo" href="#top" aria-label="Mango Pickle, back to top">
-    <svg viewBox="0 0 40 40" aria-hidden="true">
-      <path class="body" d="M20.6 12.2c7.6-.6 13.3 5.2 12.7 12.6-.6 7.3-7.4 11.6-14.4 10.4-6.6-1.1-10.8-6.6-9.9-12.8.8-5.6 5.4-9.8 11.6-10.2z"/>
-      <path class="leaf" d="M21.3 9.6c2.6-4.5 8.2-6.2 12.6-4.4-2 4.5-7.6 6.6-12.6 4.4z"/>
-      <path class="stem" d="M20.4 12.6c.1-2.3.6-4.6 1.6-6.6"/>
-      <path class="vein" d="M22.6 8.9c3.2-.9 6.4-2.2 9.6-3.2"/>
-    </svg>
+    <img class="logo-img" src="media/logo-mango.webp" alt="" width="80" height="80" decoding="async">
   </a>
   <nav class="nav-links" aria-label="Main">
     <a href="#process">Our process</a>
@@ -150,12 +146,7 @@
 <footer class="foot" id="contact" data-theme="cream">
   <div class="foot-inner">
     <div class="foot-brand">
-      <svg class="foot-logo" viewBox="0 0 40 40" aria-hidden="true">
-        <path class="body" d="M20.6 12.2c7.6-.6 13.3 5.2 12.7 12.6-.6 7.3-7.4 11.6-14.4 10.4-6.6-1.1-10.8-6.6-9.9-12.8.8-5.6 5.4-9.8 11.6-10.2z"/>
-        <path class="leaf" d="M21.3 9.6c2.6-4.5 8.2-6.2 12.6-4.4-2 4.5-7.6 6.6-12.6 4.4z"/>
-        <path class="stem" d="M20.4 12.6c.1-2.3.6-4.6 1.6-6.6"/>
-        <path class="vein" d="M22.6 8.9c3.2-.9 6.4-2.2 9.6-3.2"/>
-      </svg>
+      <img class="foot-logo logo-img" src="media/logo-mango.webp" alt="Mango Pickle" width="80" height="80" loading="lazy" decoding="async">
       <p class="foot-line">Raw mango pickle, cut by hand <br>and sealed in small batches.</p>
       <a class="pill foot-cta" href="#shop" data-goto="order">Order now</a>
     </div>
