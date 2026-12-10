@@ -26,6 +26,14 @@ Run it:
 python3 -m http.server 8765
 ```
 
+**Hosting (cPanel or any web host):** it's a static site with no database, so
+upload these to `public_html` (or a subfolder such as `public_html/mango`):
+`index.html`, `.htaccess`, `css/`, `js/`, `fonts/`, `vendor/` and `media/`
+(about 31 MB). `production/` and `README.md` aren't needed on the server.
+`.htaccess` teaches older Apache servers the `.webp`, `.webm` and `.woff2` file
+types and sets compression and caching. If cPanel's File Manager hides it,
+turn on "Show Hidden Files".
+
 **The footage is real AI video made with Kling** (`kling-video-v2_5`, 1080p),
 each clip starting and ending on the real photos in `production/photos/`. The
 prompts and frames for every clip are in `production/kling.json`.
