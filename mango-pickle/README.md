@@ -15,7 +15,12 @@ media/manifest.json   what footage exists; the page reads only this
 production/           clip plan (Kling), source photos, media build tools
 ```
 
-Preview locally:
+Run it:
+
+- **Quickest:** double-click `index.html`. Footage and fonts load straight from
+  disk (`media/manifest.js` and `fonts/embedded.js` cover what browsers block
+  for files opened this way).
+- **Like the live site:** serve the folder and open http://localhost:8765
 
 ```bash
 python3 -m http.server 8765

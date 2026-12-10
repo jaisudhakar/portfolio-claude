@@ -948,7 +948,10 @@
     try {
       const res = await fetch(CONFIG.manifest, { cache: "no-cache" });
       if (res.ok) manifest = await res.json();
-    } catch (e) { /* offline or file:// — every scene shows its placeholder */ }
+    } catch (e) { /* file:// blocks fetch; fall back to media/manifest.js below */ }
+    if (!manifest.scenes || !Object.keys(manifest.scenes).length) {
+      if (window.MANIFEST && window.MANIFEST.scenes) manifest = window.MANIFEST;
+    }
     const S = manifest.scenes || {};
 
     if (S.process && Array.isArray(S.process.steps)) process.marks = S.process.steps;

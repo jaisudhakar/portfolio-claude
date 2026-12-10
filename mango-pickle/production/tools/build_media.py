@@ -637,6 +637,8 @@ def main() -> int:
         print(f"- {name}")
         manifest["scenes"][name] = BUILDERS[cfg["type"]](name, cfg, build)
     MANIFEST.write_text(json.dumps(manifest, indent=2) + "\n")
+    # Same data as a script, so the page also works opened straight from disk.
+    MANIFEST.with_suffix(".js").write_text("window.MANIFEST = " + json.dumps(manifest, indent=2) + ";\n")
     print(f"manifest -> {rel(MANIFEST)}")
     return 0
 
