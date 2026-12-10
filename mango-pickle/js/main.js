@@ -198,10 +198,11 @@
     intro.title.style.fontSize = fs + "px";
     let boxH = intro.title.offsetHeight;
     // Upper half must clear the nav bar.
-    // Share of the title box above the fruit line: the box carries space above
-    // and below the letters, so about 0.62 leaves the lower half of each letter
-    // behind the fruit.
-    const above = crate ? (still ? (v.pile ? 0.6 : 0.68) : 0.62) : 0.5;
+    // Share of the title box above the fruit line (the topmost fruit). The box
+    // carries space above and below the letters, so 0.88 stands the letters on
+    // the top of the heap: the whole name reads, with only the tallest mangoes
+    // just touching the foot of the letters.
+    const above = crate ? (still ? (v.pile ? 0.6 : 0.68) : 0.88) : 0.5;
     if (fruitY - boxH * above < navBottom) {
       fs *= Math.max(0.3, (fruitY - navBottom) / (boxH * above));
       intro.title.style.fontSize = fs + "px";
